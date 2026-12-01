@@ -5,6 +5,7 @@ Lines are indexed by their child bus: P[j], Q[j], r[j], S[j], z[j] all mean
 "the line into bus j". Constraint numbers match the proposal. The one change
 for the IEEE 123 is constraint (3) on the four regulator edges (see below).
 """
+
 import math
 
 import gurobipy as gp
@@ -39,50 +40,75 @@ def build_milp(D, allow_batt=True, allow_upg=True, quiet=True):
     m.setObjective(
         gp.quicksum(D["cE"] * E[n] + D["F"][n] * y[n] for n in B)
         + gp.quicksum(D["CU"][j] * z[j] for j in U)
-        + gp.quicksum(D["w"][d] * (D["lam"][d][t] * head[d, t]
-                                   + D["cdeg"] * gp.quicksum(pd[n, d, t] for n in B))
-                      for (d, t) in DT),
-        GRB.MINIMIZE)
+        + gp.quicksum(
+            D["w"][d]
+            * (
+                D["lam"][d][t] * head[d, t]
+                + D["cdeg"] * gp.quicksum(pd[n, d, t] for n in B)
+            )
+            for (d, t) in DT
+        ),
+        GRB.MINIMIZE,
+    )
 
     cK = math.cos(math.pi / D["K"])
-    facets = [(math.cos(2 * math.pi * k / D["K"]), math.sin(2 * math.pi * k / D["K"]))
-              for k in range(D["K"])]
+    facets = [
+        (math.cos(2 * math.pi * k / D["K"]), math.sin(2 * math.pi * k / D["K"]))
+        for k in range(D["K"])
+    ]
     Uset = set(U)
-    for (d, t) in DT:
+    for d, t in DT:
         m.addConstr(v[H, d, t] == D["V0"] ** 2, name=f"vhead[{d},{t}]")
         for j in N:
             batt = (pc[j, d, t] - pd[j, d, t]) if j in Bset else 0
             # (1) active power balance
-            m.addConstr(P[j, d, t] - gp.quicksum(P[k, d, t] for k in ch[j])
-                        == D["Pd"][j][d][t] + batt, name=f"pbal[{j},{d},{t}]")
+            m.addConstr(
+                P[j, d, t] - gp.quicksum(P[k, d, t] for k in ch[j])
+                == D["Pd"][j][d][t] + batt,
+                name=f"pbal[{j},{d},{t}]",
+            )
             # (2) reactive power balance (fixed capacitors inject Q)
-            m.addConstr(Q[j, d, t] - gp.quicksum(Q[k, d, t] for k in ch[j])
-                        == D["Qd"][j][d][t] - D["Qcap"].get(j, 0.0), name=f"qbal[{j},{d},{t}]")
+            m.addConstr(
+                Q[j, d, t] - gp.quicksum(Q[k, d, t] for k in ch[j])
+                == D["Qd"][j][d][t] - D["Qcap"].get(j, 0.0),
+                name=f"qbal[{j},{d},{t}]",
+            )
             # (3) voltage drop. On a regulator edge in "range" mode the regulator may
             #     pick any ratio in [lo, hi] each hour (two linear inequalities);
             #     in "fixed" mode the upstream voltage is scaled by a^2.
             if j in D.get("reg_range", {}):
                 lo, hi = D["reg_range"][j]
-                m.addConstr(v[j, d, t] >= lo ** 2 * v[par[j], d, t], name=f"reglo[{j},{d},{t}]")
-                m.addConstr(v[j, d, t] <= hi ** 2 * v[par[j], d, t], name=f"reghi[{j},{d},{t}]")
+                m.addConstr(
+                    v[j, d, t] >= lo**2 * v[par[j], d, t], name=f"reglo[{j},{d},{t}]"
+                )
+                m.addConstr(
+                    v[j, d, t] <= hi**2 * v[par[j], d, t], name=f"reghi[{j},{d},{t}]"
+                )
             else:
-                m.addConstr(v[j, d, t] == D["a"].get(j, 1.0) ** 2 * v[par[j], d, t]
-                            - 2 * (D["r"][j] * P[j, d, t] + D["x"][j] * Q[j, d, t]),
-                            name=f"vdrop[{j},{d},{t}]")
+                m.addConstr(
+                    v[j, d, t]
+                    == D["a"].get(j, 1.0) ** 2 * v[par[j], d, t]
+                    - 2 * (D["r"][j] * P[j, d, t] + D["x"][j] * Q[j, d, t]),
+                    name=f"vdrop[{j},{d},{t}]",
+                )
             # (4) polygonal thermal limit, raised if the upgrade is built
             cap = D["S"][j] + (D["dS"][j] * z[j] if j in Uset else 0)
             for k, (c, sn) in enumerate(facets):
-                m.addConstr(c * P[j, d, t] + sn * Q[j, d, t] <= cK * cap,
-                            name=f"therm[{j},{d},{t},{k}]")
+                m.addConstr(
+                    c * P[j, d, t] + sn * Q[j, d, t] <= cK * cap,
+                    name=f"therm[{j},{d},{t},{k}]",
+                )
 
     last = D["nT"] - 1
     for n in B:
-        m.addConstr(E[n] <= D["Ebar"][n] * y[n], name=f"site[{n}]")              # (7)
-        for (d, t) in DT:
-            prev = s[n, d, last] if t == 0 else s[n, d, t - 1]                    # cyclic day
-            m.addConstr(s[n, d, t] == prev + D["etac"] * pc[n, d, t]
-                        - pd[n, d, t] / D["etad"], name=f"soc[{n},{d},{t}]")     # (5)
-            m.addConstr(s[n, d, t] <= E[n])                                       # (6)
+        m.addConstr(E[n] <= D["Ebar"][n] * y[n], name=f"site[{n}]")  # (7)
+        for d, t in DT:
+            prev = s[n, d, last] if t == 0 else s[n, d, t - 1]  # cyclic day
+            m.addConstr(
+                s[n, d, t] == prev + D["etac"] * pc[n, d, t] - pd[n, d, t] / D["etad"],
+                name=f"soc[{n},{d},{t}]",
+            )  # (5)
+            m.addConstr(s[n, d, t] <= E[n])  # (6)
             m.addConstr(pc[n, d, t] <= E[n] / D["h"])
             m.addConstr(pd[n, d, t] <= E[n] / D["h"])
 

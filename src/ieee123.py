@@ -5,14 +5,27 @@ Python can't read easily, so they were transcribed into data/reference/*.csv.
 
 Run:  python -m src.ieee123     (prints a summary of what was read)
 """
+
 import numpy as np
 import pandas as pd
 
 from .config import ROOT, load_params, path
 
 REF = ROOT / "data" / "reference"
-PHASES_BY_CONFIG = {1: "ABC", 2: "ABC", 3: "ABC", 4: "ABC", 5: "ABC", 6: "ABC",
-                    7: "AC", 8: "AB", 9: "A", 10: "B", 11: "C", 12: "ABC"}
+PHASES_BY_CONFIG = {
+    1: "ABC",
+    2: "ABC",
+    3: "ABC",
+    4: "ABC",
+    5: "ABC",
+    6: "ABC",
+    7: "AC",
+    8: "AB",
+    9: "A",
+    10: "B",
+    11: "C",
+    12: "ABC",
+}
 PH_IDX = {"A": 0, "B": 1, "C": 2}
 
 
@@ -25,7 +38,11 @@ def _xls(name, p):
 
 def _node(x):
     """Node ids as strings ('1', '149', ...)."""
-    return str(int(x)) if isinstance(x, (int, float, np.integer, np.floating)) else str(x).strip()
+    return (
+        str(int(x))
+        if isinstance(x, (int, float, np.integer, np.floating))
+        else str(x).strip()
+    )
 
 
 def read_lines(p):
@@ -55,9 +72,13 @@ def read_loads(p):
     phase positions 1-3 (for delta loads these are AB, BC, CA)."""
     df = _xls("spot loads data.xls", p).iloc[4:, :8]
     df.columns = ["node", "model", "p1", "q1", "p2", "q2", "p3", "q3"]
-    df = df[df.node.astype(str).str.strip().str.lower() != "total"].dropna(subset=["node"])
+    df = df[df.node.astype(str).str.strip().str.lower() != "total"].dropna(
+        subset=["node"]
+    )
     df["node"] = df.node.map(_node)
-    df["model"] = df.model.str.strip().str.upper().replace({"Y-PR": "Y-PQ"})   # typo in the sheet
+    df["model"] = (
+        df.model.str.strip().str.upper().replace({"Y-PR": "Y-PQ"})
+    )  # typo in the sheet
     df["conn"] = df.model.str[0]
     for c in ["p1", "q1", "p2", "q2", "p3", "q3"]:
         df[c] = df[c].fillna(0).astype(float)
@@ -67,7 +88,9 @@ def read_loads(p):
 def read_caps(p):
     df = _xls("cap data.xls", p).iloc[4:, :4]
     df.columns = ["node", "qa", "qb", "qc"]
-    df = df[df.node.astype(str).str.strip().str.lower() != "total"].dropna(subset=["node"])
+    df = df[df.node.astype(str).str.strip().str.lower() != "total"].dropna(
+        subset=["node"]
+    )
     df["node"] = df.node.map(_node)
     for c in ["qa", "qb", "qc"]:
         df[c] = df[c].fillna(0).astype(float)
@@ -157,27 +180,43 @@ def network(p=None):
     for r in regs:
         if r["name"] == "RG1":
             continue
-        m = (((lines.a == r["at"]) & (lines.b == r["to"]))
-             | ((lines.a == r["to"]) & (lines.b == r["at"])))
+        m = ((lines.a == r["at"]) & (lines.b == r["to"])) | (
+            (lines.a == r["to"]) & (lines.b == r["at"])
+        )
         if m.sum() != 1:
-            raise RuntimeError(f"{r['name']}: expected one line {r['at']}-{r['to']}, found {m.sum()}")
+            raise RuntimeError(
+                f"{r['name']}: expected one line {r['at']}-{r['to']}, found {m.sum()}"
+            )
         lines.loc[m, "a"] = r["own_node"]
         lines.loc[m, "b"] = r["to"]
 
-    closed = sw[(sw.normal == "closed")
-                & ~((sw.a == "150") & (sw.b == "149"))      # RG1 sits here
-                & ~((sw.a == "61") & (sw.b == "610"))]      # XFM-1 branch, no load
-    return dict(lines=lines, switches=closed.reset_index(drop=True), loads=loads,
-                caps=caps, regs=regs, Z=read_impedances(), open_switches=sw[sw.normal == "open"])
+    closed = sw[
+        (sw.normal == "closed")
+        & ~((sw.a == "150") & (sw.b == "149"))  # RG1 sits here
+        & ~((sw.a == "61") & (sw.b == "610"))
+    ]  # XFM-1 branch, no load
+    return dict(
+        lines=lines,
+        switches=closed.reset_index(drop=True),
+        loads=loads,
+        caps=caps,
+        regs=regs,
+        Z=read_impedances(),
+        open_switches=sw[sw.normal == "open"],
+    )
 
 
 def main():
     net = network()
     L = net["loads"]
-    print(f"Lines: {len(net['lines'])} | closed switches: {len(net['switches'])} | "
-          f"open switches: {len(net['open_switches'])} | load nodes: {len(L)}")
-    print(f"Total spot load: {L[['p1', 'p2', 'p3']].sum().sum():.0f} kW, "
-          f"{L[['q1', 'q2', 'q3']].sum().sum():.0f} kvar (Kersting: 3490 kW)")
+    print(
+        f"Lines: {len(net['lines'])} | closed switches: {len(net['switches'])} | "
+        f"open switches: {len(net['open_switches'])} | load nodes: {len(L)}"
+    )
+    print(
+        f"Total spot load: {L[['p1', 'p2', 'p3']].sum().sum():.0f} kW, "
+        f"{L[['q1', 'q2', 'q3']].sum().sum():.0f} kvar (Kersting: 3490 kW)"
+    )
     print(f"Capacitors: {net['caps'][['qa', 'qb', 'qc']].sum().sum():.0f} kvar")
     for r in net["regs"]:
         print(f"{r['name']}: {r['at']} -> {r['own_node']}, ratios {r['ratios']}")

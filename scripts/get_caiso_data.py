@@ -15,6 +15,7 @@ Run from the project folder:
 
 Raw monthly files are kept in data/raw/oasis/lmp/ and data/raw/oasis/load/.
 """
+
 import argparse
 import io
 import re
@@ -30,10 +31,10 @@ ROOT = Path(__file__).resolve().parents[1]
 RAW = ROOT / "data" / "raw"
 OASIS_DIR = RAW / "oasis"
 BASE = "https://oasis.caiso.com/oasisapi/SingleZip"
-NODE = "DLAP_PGAE-APND"      # PG&E default load aggregation point: the price PG&E-area load pays
-WAIT_S = 6                    # OASIS rejects requests sent too quickly
-YEAR = 2025                   # set from --year in main()
-START = None                  # midnight Jan 1 of YEAR, Pacific Standard Time (set in main())
+NODE = "DLAP_PGAE-APND"  # PG&E default load aggregation point: the price PG&E-area load pays
+WAIT_S = 6  # OASIS rejects requests sent too quickly
+YEAR = 2025  # set from --year in main()
+START = None  # midnight Jan 1 of YEAR, Pacific Standard Time (set in main())
 YEAR_DIR = None
 
 
@@ -46,7 +47,7 @@ def _oasis_error(xml):
     return None, xml[:300]
 
 
-WINDOW_DAYS = 15              # OASIS rejects ranges of 31 days or more
+WINDOW_DAYS = 15  # OASIS rejects ranges of 31 days or more
 
 
 def windows():
@@ -66,7 +67,9 @@ def fetch(params, out_csv, tries=4):
     url = BASE + "?" + "&".join(f"{k}={v}" for k, v in params.items())
     for attempt in range(1, tries + 1):
         try:
-            data = urlopen(Request(url, headers={"User-Agent": "python"}), timeout=120).read()
+            data = urlopen(
+                Request(url, headers={"User-Agent": "python"}), timeout=120
+            ).read()
             z = zipfile.ZipFile(io.BytesIO(data))
             csvs = [n for n in z.namelist() if n.lower().endswith(".csv")]
             if csvs:
@@ -76,13 +79,17 @@ def fetch(params, out_csv, tries=4):
             code, desc = _oasis_error(z.read(z.namelist()[0]).decode(errors="ignore"))
             print(f"    OASIS error {code}: {desc}")
             if code == "1000" or "no data" in desc.lower():
-                print("    (No data for this request. If the year is more than about 39 months "
-                      "ago, OASIS no longer has it: use --year with a more recent year.)")
+                print(
+                    "    (No data for this request. If the year is more than about 39 months "
+                    "ago, OASIS no longer has it: use --year with a more recent year.)"
+                )
                 return False
             if code == "1004":
-                print("    (Date range too long for OASIS; lower WINDOW_DAYS in this script.)")
+                print(
+                    "    (Date range too long for OASIS; lower WINDOW_DAYS in this script.)"
+                )
                 return False
-        except Exception as ex:                     # network hiccup, throttling, bad zip
+        except Exception as ex:  # network hiccup, throttling, bad zip
             print(f"    request failed (attempt {attempt}): {ex}")
         time.sleep(WAIT_S * attempt)
     print(f"    giving up on {out_csv.name}. URL to try in a browser:\n    {url}")
@@ -96,20 +103,32 @@ def download():
     ok = True
     n = len(list(windows()))
     for k, s, e in windows():
-        common = dict(startdatetime=s.strftime(fmt), enddatetime=e.strftime(fmt), resultformat=6)
+        common = dict(
+            startdatetime=s.strftime(fmt), enddatetime=e.strftime(fmt), resultformat=6
+        )
         label = f"[{k}/{n}] {(s - pd.Timedelta(hours=8)).date()} to {(e - pd.Timedelta(hours=8)).date()}"
         print(f"{label}: prices")
         got = False
-        for version in (12, 1):          # current report version first, older one as a fallback
-            got = fetch(dict(queryname="PRC_LMP", market_run_id="DAM", node=NODE, version=version,
-                             **common), YEAR_DIR / "lmp" / f"lmp_{YEAR}_{k:02d}.csv")
+        for version in (12, 1):  # current report version first, older one as a fallback
+            got = fetch(
+                dict(
+                    queryname="PRC_LMP",
+                    market_run_id="DAM",
+                    node=NODE,
+                    version=version,
+                    **common,
+                ),
+                YEAR_DIR / "lmp" / f"lmp_{YEAR}_{k:02d}.csv",
+            )
             time.sleep(WAIT_S)
             if got:
                 break
         ok &= got
         print(f"{label}: load")
-        ok &= fetch(dict(queryname="SLD_FCST", market_run_id="ACTUAL", version=1, **common),
-                    YEAR_DIR / "load" / f"load_{YEAR}_{k:02d}.csv")
+        ok &= fetch(
+            dict(queryname="SLD_FCST", market_run_id="ACTUAL", version=1, **common),
+            YEAR_DIR / "load" / f"load_{YEAR}_{k:02d}.csv",
+        )
         time.sleep(WAIT_S)
         if not ok:
             print("\nStopping early: fix the problem above, then rerun.")
@@ -121,14 +140,25 @@ def download():
 def _read_folder(folder):
     files = sorted(folder.glob("*.csv"))
     if not files:
-        sys.exit(f"No CSV files in {folder}. Run without --convert to download them first.")
+        sys.exit(
+            f"No CSV files in {folder}. Run without --convert to download them first."
+        )
     return pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
 
 
 def _hour_of_year(df):
-    col = next((c for c in df.columns if c.upper() in ("INTERVALSTARTTIME_GMT", "INTERVAL_START_GMT")), None)
+    col = next(
+        (
+            c
+            for c in df.columns
+            if c.upper() in ("INTERVALSTARTTIME_GMT", "INTERVAL_START_GMT")
+        ),
+        None,
+    )
     if col is None:
-        sys.exit(f"Can't find the interval start time column. Columns are: {list(df.columns)}")
+        sys.exit(
+            f"Can't find the interval start time column. Columns are: {list(df.columns)}"
+        )
     t = pd.to_datetime(df[col], utc=True)
     return ((t - START) / pd.Timedelta(hours=1)).round().astype(int)
 
@@ -167,9 +197,13 @@ def convert():
 
     # load: actual demand for the PG&E transmission access charge area
     d = _read_folder(YEAR_DIR / "load")
-    area_col = next((c for c in d.columns if c.upper() in ("TAC_AREA_NAME", "TAC_ZONE_NAME")), None)
+    area_col = next(
+        (c for c in d.columns if c.upper() in ("TAC_AREA_NAME", "TAC_ZONE_NAME")), None
+    )
     if area_col is None:
-        sys.exit(f"Can't find the area column in the load files. Columns are: {list(d.columns)}")
+        sys.exit(
+            f"Can't find the area column in the load files. Columns are: {list(d.columns)}"
+        )
     areas = sorted(d[area_col].astype(str).unique())
     pge = [a for a in areas if "PGE" in a.upper()]
     if not pge:
@@ -182,34 +216,54 @@ def convert():
     load = _to_8760(_hour_of_year(d), d[_value_col(d)], "load")
 
     lmp_out, load_out = RAW / f"lmp_{YEAR}.csv", RAW / f"load_shape_{YEAR}.csv"
-    pd.DataFrame({"hour_of_year": range(8760), "lmp": lmp.round(4)}).to_csv(lmp_out, index=False)
-    pd.DataFrame({"hour_of_year": range(8760), "load": load.round(2)}).to_csv(load_out, index=False)
+    pd.DataFrame({"hour_of_year": range(8760), "lmp": lmp.round(4)}).to_csv(
+        lmp_out, index=False
+    )
+    pd.DataFrame({"hour_of_year": range(8760), "load": load.round(2)}).to_csv(
+        load_out, index=False
+    )
 
     print(f"\nWrote {lmp_out} and {load_out} (8,760 rows each).")
-    print(f"LMP: mean ${lmp.mean():.2f}/MWh, min ${lmp.min():.2f}, max ${lmp.max():.2f}")
+    print(
+        f"LMP: mean ${lmp.mean():.2f}/MWh, min ${lmp.min():.2f}, max ${lmp.max():.2f}"
+    )
     pk = int(load.idxmax())
-    print(f"Load: peak {load.max():,.0f} MW on day {pk // 24 + 1} at hour {pk % 24} (PST), "
-          f"min {load.min():,.0f} MW")
+    print(
+        f"Load: peak {load.max():,.0f} MW on day {pk // 24 + 1} at hour {pk % 24} (PST), "
+        f"min {load.min():,.0f} MW"
+    )
     print("Sanity check: the load peak should fall on a summer afternoon or evening.")
-    print(f"\nIn params.yaml, set:\n  shape_csv: data/raw/load_shape_{YEAR}.csv\n"
-          f"  lmp_csv: data/raw/lmp_{YEAR}.csv")
+    print(
+        f"\nIn params.yaml, set:\n  shape_csv: data/raw/load_shape_{YEAR}.csv\n"
+        f"  lmp_csv: data/raw/lmp_{YEAR}.csv"
+    )
 
 
 def main():
     global YEAR, START, YEAR_DIR
     ap = argparse.ArgumentParser()
-    ap.add_argument("--year", type=int, default=2025, help="calendar year (default 2025)")
-    ap.add_argument("--convert", action="store_true", help="skip downloading; convert existing files")
+    ap.add_argument(
+        "--year", type=int, default=2025, help="calendar year (default 2025)"
+    )
+    ap.add_argument(
+        "--convert",
+        action="store_true",
+        help="skip downloading; convert existing files",
+    )
     args = ap.parse_args()
     YEAR = args.year
     if YEAR % 4 == 0:
-        sys.exit("Pick a non-leap year (e.g. 2025 or 2023): the model expects 8,760 hours.")
+        sys.exit(
+            "Pick a non-leap year (e.g. 2025 or 2023): the model expects 8,760 hours."
+        )
     START = pd.Timestamp(f"{YEAR}-01-01 08:00", tz="UTC")
     YEAR_DIR = OASIS_DIR / str(YEAR)
     if not args.convert:
         if not download():
-            print("\nSome months failed. Rerun the script, or download those months by hand "
-                  f"into {YEAR_DIR}, then run with --convert.")
+            print(
+                "\nSome months failed. Rerun the script, or download those months by hand "
+                f"into {YEAR_DIR}, then run with --convert."
+            )
             sys.exit(1)
     convert()
 

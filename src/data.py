@@ -1,4 +1,5 @@
 """Step 5 (costs) and the data dictionary the MILP reads. Per unit on 1 MVA."""
+
 import numpy as np
 import pandas as pd
 
@@ -15,11 +16,13 @@ def cost_inputs(p):
     capex_kwh = require(p, "costs", "battery_capex_per_kw") / h
     fom_kwh = require(p, "costs", "battery_fom_per_kw_yr") / h
     return dict(
-        cE=(capex_kwh * crf(r, require(p, "costs", "battery_life_yr")) + fom_kwh) * 1000,  # $/MWh-yr
+        cE=(capex_kwh * crf(r, require(p, "costs", "battery_life_yr")) + fom_kwh)
+        * 1000,  # $/MWh-yr
         eta=float(np.sqrt(require(p, "costs", "round_trip_efficiency"))),
         F=require(p, "costs", "site_fixed_cost_per_yr"),
         cdeg=require(p, "costs", "degradation_per_mwh"),
-        upg_per_mile_yr=require(p, "costs", "upgrade_cost_per_mile") * crf(r, c["upgrade_life_yr"]),
+        upg_per_mile_yr=require(p, "costs", "upgrade_cost_per_mile")
+        * crf(r, c["upgrade_life_yr"]),
     )
 
 
@@ -54,27 +57,57 @@ def make_data(g, U, B, days=None, weights=None, params=None):
     feeder_peak = g * sum(pb.values())
 
     return dict(
-        buses=bus_list, head=head, children=children, parent=L["from"].to_dict(),
-        r=L.r_pu.to_dict(), x=L.x_pu.to_dict(), a=L.a.to_dict(),
-        reg_range=({j: (m["reg_min_ratio"], m["reg_max_ratio"]) for j in L.index[L.kind == "reg"]}
-                   if m["regulator_mode"] == "range" else {}),
+        buses=bus_list,
+        head=head,
+        children=children,
+        parent=L["from"].to_dict(),
+        r=L.r_pu.to_dict(),
+        x=L.x_pu.to_dict(),
+        a=L.a.to_dict(),
+        reg_range=(
+            {
+                j: (m["reg_min_ratio"], m["reg_max_ratio"])
+                for j in L.index[L.kind == "reg"]
+            }
+            if m["regulator_mode"] == "range"
+            else {}
+        ),
         S=L.rating_mva.to_dict(),
         dS=(L.new_rating_mva - L.rating_mva).clip(lower=0).to_dict(),
         CU=(cost["upg_per_mile_yr"] * L.length_mi).to_dict(),
-        U=list(U), B=list(B),
-        days=list(days), w=dict(zip(days, weights)), nT=24,
-        lam={d: lmp[d * 24:(d + 1) * 24].tolist() for d in days},
-        Pd={j: {d: (g * pb[j] * alpha[d * 24:(d + 1) * 24]).tolist() for d in days} for j in nonhead},
-        Qd={j: {d: (g * qb[j] * alpha[d * 24:(d + 1) * 24]).tolist() for d in days} for j in nonhead},
+        U=list(U),
+        B=list(B),
+        days=list(days),
+        w=dict(zip(days, weights)),
+        nT=24,
+        lam={d: lmp[d * 24 : (d + 1) * 24].tolist() for d in days},
+        Pd={
+            j: {d: (g * pb[j] * alpha[d * 24 : (d + 1) * 24]).tolist() for d in days}
+            for j in nonhead
+        },
+        Qd={
+            j: {d: (g * qb[j] * alpha[d * 24 : (d + 1) * 24]).tolist() for d in days}
+            for j in nonhead
+        },
         Qcap=dict(zip(buses.bus, buses.qcap_mvar)),
-        cE=cost["cE"], F={n: cost["F"] for n in B},
+        cE=cost["cE"],
+        F={n: cost["F"] for n in B},
         Ebar={n: m["ebar_factor"] * feeder_peak for n in B},
-        etac=cost["eta"], etad=cost["eta"], cdeg=cost["cdeg"], h=m["h"],
-        V0=m["V0"], vmin=m["vmin"] ** 2, vmax=m["vmax"] ** 2, K=m["K"],
+        etac=cost["eta"],
+        etad=cost["eta"],
+        cdeg=cost["cdeg"],
+        h=m["h"],
+        V0=m["V0"],
+        vmin=m["vmin"] ** 2,
+        vmax=m["vmax"] ** 2,
+        K=m["K"],
     )
 
 
 def energy_baseline(D):
     """Energy cost of serving the load with no batteries and no limits (lossless)."""
-    return sum(D["w"][d] * D["lam"][d][t] * sum(D["Pd"][j][d][t] for j in D["Pd"])
-               for d in D["days"] for t in range(D["nT"]))
+    return sum(
+        D["w"][d] * D["lam"][d][t] * sum(D["Pd"][j][d][t] for j in D["Pd"])
+        for d in D["days"]
+        for t in range(D["nT"])
+    )

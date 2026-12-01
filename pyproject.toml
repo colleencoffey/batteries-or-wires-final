@@ -1,0 +1,18 @@
+[project]
+name = "batteries-or-wires-ieee123"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "gurobipy>=13,<14",
+    "matplotlib>=3.11.2",
+    "networkx>=3.7",
+    "numpy>=2.5.5",
+    "opendssdirect-py>=0.9.4",
+    "pandas>=3.1.2",
+    "pyarrow>=26.0.1",
+    "pyyaml>=6.0.4",
+    "scikit-learn>=1.9.1",
+    "xlrd>=2.0.2",
+]
