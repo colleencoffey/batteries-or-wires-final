@@ -1,0 +1,5 @@
+check,value,passed
+a: head import = load + battery (lossless),4.4e-16 MW,True
+b: voltage never rises along forward flow,0,True
+c: charge price < discharge price ($/MWh),25.0 < 54.7,True
+d: no simultaneous charge/discharge,0,True

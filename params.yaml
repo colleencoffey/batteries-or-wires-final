@@ -58,8 +58,7 @@ costs:
   upgrade_new_ampacity: 730          # 556.5 ACSR, same paper, Table 3
 
 model:
-  regulator_mode: range              # range: each regulator picks its ratio every hour within the limits below
-                                     # fixed: taps stay at regulator_taps (over-voltages at light load)
+  # each regulator picks its ratio every hour within these limits
   reg_min_ratio: 0.9                 # 16 steps of 0.625% down
   reg_max_ratio: 1.1                 # 16 steps up
   K: 16
@@ -79,3 +78,21 @@ screen:
   margin: 0.95
 
 growth_levels: [1.0, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.4, 1.5, 1.6, 1.8, 2.0, 2.2, 2.4]
+
+# IEEE 13-node feeder: the small test feeder for step2_feeder13.py (Andy's middle step).
+# Same rating rule as the 123 (ampacity x phases x V_LN, derated for unbalance), same
+# upgrade conductor (costs.upgrade_new_ampacity) and same base-load convention
+# (published loads / loads.published_load_growth).
+feeder13:
+  xls_dir: data/raw/feeder13
+  head_bus: "650"
+  v_ll_kv: 4.16
+  ampacity_by_config:
+    601: 730    # 556.5 ACSR 26/7, same source as the 123's 556.5 ACSR
+    602: 340    # 4/0 ACSR 6/1, Kersting, Distribution System Modeling and Analysis, App. B
+    603: 230    # 1/0 ACSR, same as the 123's 1/0 ACSR
+    604: 230
+    605: 230
+    606: 329    # 250 kcmil AA, Kersting App. B bare-conductor ampacity (not derated for duct)
+    607: 202    # 1/0 AA, Kersting App. B bare-conductor ampacity (not derated for duct)
+  growth_levels: [1.0, 1.2, 1.4, 1.6, 1.8, 2.0]   # step 3 sweep on the 13-node feeder

@@ -1,9 +1,9 @@
-"""Step 7: battery siting/sizing + line upgrade MILP over LinDistFlow.
+"""Library: battery siting/sizing + line upgrade MILP over LinDistFlow.
 
 The feeder is radial, so every non-head bus j has exactly one incoming line.
 Lines are indexed by their child bus: P[j], Q[j], r[j], S[j], z[j] all mean
 "the line into bus j". Constraint numbers match the proposal. The one change
-for the IEEE 123 is constraint (3) on the four regulator edges (see below).
+is constraint (3) on regulator edges (see below).
 """
 
 import math
@@ -73,10 +73,9 @@ def build_milp(D, allow_batt=True, allow_upg=True, quiet=True):
                 == D["Qd"][j][d][t] - D["Qcap"].get(j, 0.0),
                 name=f"qbal[{j},{d},{t}]",
             )
-            # (3) voltage drop. On a regulator edge in "range" mode the regulator may
-            #     pick any ratio in [lo, hi] each hour (two linear inequalities);
-            #     in "fixed" mode the upstream voltage is scaled by a^2.
-            if j in D.get("reg_range", {}):
+            # (3) voltage drop. On a regulator edge, the regulator may pick any ratio
+            #     in [lo, hi] each hour (two linear inequalities) instead.
+            if j in D["reg_range"]:
                 lo, hi = D["reg_range"][j]
                 m.addConstr(
                     v[j, d, t] >= lo**2 * v[par[j], d, t], name=f"reglo[{j},{d},{t}]"
@@ -87,7 +86,7 @@ def build_milp(D, allow_batt=True, allow_upg=True, quiet=True):
             else:
                 m.addConstr(
                     v[j, d, t]
-                    == D["a"].get(j, 1.0) ** 2 * v[par[j], d, t]
+                    == v[par[j], d, t]
                     - 2 * (D["r"][j] * P[j, d, t] + D["x"][j] * Q[j, d, t]),
                     name=f"vdrop[{j},{d},{t}]",
                 )
@@ -124,7 +123,17 @@ def solve(m, mip_gap=1e-4, time_limit=None):
     return m.Status in (GRB.OPTIMAL, GRB.TIME_LIMIT) and m.SolCount > 0
 
 
-def extract(V):
+def fix_plan(V, plan):
+    """Pin the investments (E, y, z) to a plan from extract(), leaving only dispatch free."""
+    for n in V["E"]:
+        e = plan["E"].get(n, 0.0)
+        V["E"][n].LB = V["E"][n].UB = e
+        V["y"][n].LB = V["y"][n].UB = 1 if e > 0 else 0
+    for j in V["z"]:
+        V["z"][j].LB = V["z"][j].UB = 1 if j in plan["upgrades"] else 0
+
+
+def extract(V) -> dict:
     """Investment decisions from a solved model."""
     return dict(
         E={n: V["E"][n].X for n in V["E"] if V["E"][n].X > 1e-6},

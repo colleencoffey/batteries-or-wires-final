@@ -1,21 +1,17 @@
-"""Step 6 (the proposal's Step 1): AC screening in OpenDSS.
+"""Library: AC screening in OpenDSS (the proposal's Step 1), used by steps 6-8.
 
 For growth level g, solve every hour of every representative day and find
   O(g): lines whose highest phase current exceeds margin x ampacity  -> U(g)
   B(g): every bus at or below an overloaded line, plus the subtree of any
         bus whose lowest phase voltage drops below 0.95 p.u.
-
-Run:  python -m src.screen 1.4
 """
-import sys
-
 import networkx as nx
 import numpy as np
 import pandas as pd
 
-from .build_dss import Feeder
-from .config import PROC, RESULTS, load_params
-from .data import load_tables
+from opendss import Feeder
+from config import PROC, load_params
+from data import load_tables
 
 
 def ampacities(p, lines, upgraded=()):
@@ -75,17 +71,3 @@ class Screener:
         info = dict(min_voltage=min(vmin.values()), n_overloaded=len(O),
                     n_low_voltage=len(low_v), n_candidates=len(B))
         return O, B, table, info
-
-
-def main():
-    g = float(sys.argv[1]) if len(sys.argv) > 1 else 1.0
-    O, B, table, info = Screener().run(g)
-    table.to_csv(RESULTS / f"screen_g{g:.2f}.csv", index=False)
-    print(info)
-    print(table.head(12).to_string(index=False))
-    print("\nFirst overloads appear near g = published_load_growth x (1 / highest loading at the "
-          "published case). Use this to set growth_levels in params.yaml.")
-
-
-if __name__ == "__main__":
-    main()

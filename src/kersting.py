@@ -1,15 +1,16 @@
-"""Read Kersting's IEEE 123 spreadsheets (from feeder123.zip) into clean tables.
+"""Library: read Kersting's IEEE test-feeder spreadsheets into clean tables.
 
-The impedance matrices and published voltages live in the Word document, which
+The 123-node and 13-node feeders use the same spreadsheet layout, so step4_feeder13.py
+and step5_feeder123.py both use these readers. network() assembles the 123.
+
+The impedance matrices and published voltages live in the Word documents, which
 Python can't read easily, so they were transcribed into data/reference/*.csv.
-
-Run:  python -m src.ieee123     (prints a summary of what was read)
 """
 
 import numpy as np
 import pandas as pd
 
-from .config import ROOT, load_params, path
+from config import ROOT, load_params, path
 
 REF = ROOT / "data" / "reference"
 PHASES_BY_CONFIG = {
@@ -45,15 +46,18 @@ def _node(x):
     )
 
 
-def read_lines(p):
+def read_lines(p, phases_by_config=PHASES_BY_CONFIG):
+    """Line segments with a numbered configuration. (The 13-node sheet also lists its
+    transformer and switch here, with a text config; those rows are skipped.)"""
     df = _xls("line data.xls", p).iloc[3:, :4]
     df.columns = ["a", "b", "length_ft", "config"]
     df = df.dropna(subset=["a", "b"])
+    df = df[pd.to_numeric(df.config, errors="coerce").notna()]
     df["a"] = df.a.map(_node)
     df["b"] = df.b.map(_node)
     df["length_ft"] = df.length_ft.astype(float)
     df["config"] = df.config.astype(int)
-    df["phases"] = df.config.map(PHASES_BY_CONFIG)
+    df["phases"] = df.config.map(phases_by_config)
     return df.reset_index(drop=True)
 
 
@@ -97,9 +101,9 @@ def read_caps(p):
     return df.reset_index(drop=True)
 
 
-def read_impedances():
+def read_impedances(name="impedances.csv"):
     """config -> (Z 3x3 complex ohm/mile, B 3x3 micro-S/mile), full symmetric."""
-    z = pd.read_csv(REF / "impedances.csv")
+    z = pd.read_csv(REF / name)
     out = {}
     for cfg, g in z.groupby("config"):
         Z = np.zeros((3, 3), complex)
@@ -204,23 +208,3 @@ def network(p=None):
         Z=read_impedances(),
         open_switches=sw[sw.normal == "open"],
     )
-
-
-def main():
-    net = network()
-    L = net["loads"]
-    print(
-        f"Lines: {len(net['lines'])} | closed switches: {len(net['switches'])} | "
-        f"open switches: {len(net['open_switches'])} | load nodes: {len(L)}"
-    )
-    print(
-        f"Total spot load: {L[['p1', 'p2', 'p3']].sum().sum():.0f} kW, "
-        f"{L[['q1', 'q2', 'q3']].sum().sum():.0f} kvar (Kersting: 3490 kW)"
-    )
-    print(f"Capacitors: {net['caps'][['qa', 'qb', 'qc']].sum().sum():.0f} kvar")
-    for r in net["regs"]:
-        print(f"{r['name']}: {r['at']} -> {r['own_node']}, ratios {r['ratios']}")
-
-
-if __name__ == "__main__":
-    main()

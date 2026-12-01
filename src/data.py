@@ -3,7 +3,7 @@
 import numpy as np
 import pandas as pd
 
-from .config import PROC, load_params, require
+from config import PROC, load_params, require
 
 
 def crf(r, n):
@@ -26,19 +26,21 @@ def cost_inputs(p):
     )
 
 
-def load_tables():
-    lines = pd.read_csv(PROC / "lines.csv", dtype={"from": str, "to": str})
-    buses = pd.read_csv(PROC / "buses.csv", dtype={"bus": str, "parent": str})
+def load_tables(proc=PROC):
+    """Feeder tables written by step5_feeder123.py (123) or step4_feeder13.py (13-node, its own folder)."""
+    lines = pd.read_csv(proc / "lines.csv", dtype={"from": str, "to": str})
+    buses = pd.read_csv(proc / "buses.csv", dtype={"bus": str, "parent": str})
     head = buses.loc[buses.is_head, "bus"].iloc[0]
     return lines, buses, head
 
 
-def make_data(g, U, B, days=None, weights=None, params=None):
+def make_data(g, U, B, days=None, weights=None, params=None, proc=PROC):
     """MILP inputs at growth level g. U: child buses of candidate upgrade lines.
-    B: candidate battery buses."""
+    B: candidate battery buses. proc: folder with the feeder's lines.csv/buses.csv
+    (load shape, prices and representative days always come from PROC)."""
     p = params or load_params()
     m = p["model"]
-    lines, buses, head = load_tables()
+    lines, buses, head = load_tables(proc)
     alpha = np.load(PROC / "alpha.npy")
     lmp = np.load(PROC / "lmp.npy")
     if days is None:
@@ -63,15 +65,8 @@ def make_data(g, U, B, days=None, weights=None, params=None):
         parent=L["from"].to_dict(),
         r=L.r_pu.to_dict(),
         x=L.x_pu.to_dict(),
-        a=L.a.to_dict(),
-        reg_range=(
-            {
-                j: (m["reg_min_ratio"], m["reg_max_ratio"])
-                for j in L.index[L.kind == "reg"]
-            }
-            if m["regulator_mode"] == "range"
-            else {}
-        ),
+        # each regulator picks its ratio every hour within these limits
+        reg_range={j: (m["reg_min_ratio"], m["reg_max_ratio"]) for j in L.index[L.kind == "reg"]},
         S=L.rating_mva.to_dict(),
         dS=(L.new_rating_mva - L.rating_mva).clip(lower=0).to_dict(),
         CU=(cost["upg_per_mile_yr"] * L.length_mi).to_dict(),

@@ -1,4 +1,4 @@
-"""Download one year of CAISO data from OASIS and write the two input files:
+"""Step 1: download one year of CAISO data from OASIS and write the two input files:
 
   data/raw/lmp_<year>.csv          columns: hour_of_year, lmp   ($/MWh, day-ahead)
   data/raw/load_shape_<year>.csv   columns: hour_of_year, load  (MW, PG&E area actual demand)
@@ -8,15 +8,14 @@ has exactly 8,760 hours with no gaps or repeats, and the two files line up.
 
 OASIS keeps only about the last 39 months of data, so pick a recent full year.
 
-Run from the project folder:
-  python scripts/get_caiso_data.py                 2025 (default): download (~6 minutes) and convert
-  python scripts/get_caiso_data.py --year 2024     another year
-  python scripts/get_caiso_data.py --convert       only convert CSVs already in data/raw/oasis/<year>/
+If both files already exist, this step does nothing (delete them to download again).
+Change YEAR below for another year (it must not be a leap year: the model expects 8,760 hours).
+
+Run:  uv run src/step1_caiso_data.py      (the download takes about 6 minutes)
 
 Raw monthly files are kept in data/raw/oasis/lmp/ and data/raw/oasis/load/.
 """
 
-import argparse
 import io
 import re
 import sys
@@ -33,9 +32,9 @@ OASIS_DIR = RAW / "oasis"
 BASE = "https://oasis.caiso.com/oasisapi/SingleZip"
 NODE = "DLAP_PGAE-APND"  # PG&E default load aggregation point: the price PG&E-area load pays
 WAIT_S = 6  # OASIS rejects requests sent too quickly
-YEAR = 2025  # set from --year in main()
-START = None  # midnight Jan 1 of YEAR, Pacific Standard Time (set in main())
-YEAR_DIR = None
+YEAR = 2025
+START = pd.Timestamp(f"{YEAR}-01-01 08:00", tz="UTC")  # midnight Jan 1, Pacific Standard Time
+YEAR_DIR = OASIS_DIR / str(YEAR)
 
 
 def _oasis_error(xml):
@@ -141,7 +140,7 @@ def _read_folder(folder):
     files = sorted(folder.glob("*.csv"))
     if not files:
         sys.exit(
-            f"No CSV files in {folder}. Run without --convert to download them first."
+            f"No CSV files in {folder}. Delete the output CSVs and rerun this step to download them."
         )
     return pd.concat([pd.read_csv(f) for f in files], ignore_index=True)
 
@@ -239,34 +238,15 @@ def convert():
     )
 
 
-def main():
-    global YEAR, START, YEAR_DIR
-    ap = argparse.ArgumentParser()
-    ap.add_argument(
-        "--year", type=int, default=2025, help="calendar year (default 2025)"
-    )
-    ap.add_argument(
-        "--convert",
-        action="store_true",
-        help="skip downloading; convert existing files",
-    )
-    args = ap.parse_args()
-    YEAR = args.year
-    if YEAR % 4 == 0:
-        sys.exit(
-            "Pick a non-leap year (e.g. 2025 or 2023): the model expects 8,760 hours."
-        )
-    START = pd.Timestamp(f"{YEAR}-01-01 08:00", tz="UTC")
-    YEAR_DIR = OASIS_DIR / str(YEAR)
-    if not args.convert:
-        if not download():
-            print(
-                "\nSome months failed. Rerun the script, or download those months by hand "
-                f"into {YEAR_DIR}, then run with --convert."
-            )
-            sys.exit(1)
+# ---------------------------------------------------------------- run
+assert YEAR % 4 != 0, "Pick a non-leap year (e.g. 2025 or 2023): the model expects 8,760 hours."
+lmp_file = RAW / f"lmp_{YEAR}.csv"
+load_file = RAW / f"load_shape_{YEAR}.csv"
+if lmp_file.exists() and load_file.exists():
+    print(f"{lmp_file} and {load_file} already exist; nothing to do (delete them to download again).")
+else:
+    if not download():
+        print("\nSome months failed. Rerun this step, or download those months by hand "
+              f"into {YEAR_DIR}.")
+        sys.exit(1)
     convert()
-
-
-if __name__ == "__main__":
-    main()

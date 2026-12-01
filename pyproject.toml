@@ -16,3 +16,7 @@ dependencies = [
     "scikit-learn>=1.9.1",
     "xlrd>=2.0.2",
 ]
+
+[tool.pyright]
+# the scripts in src/ import each other as plain modules (run as: uv run src/stepN_x.py)
+extraPaths = ["src"]

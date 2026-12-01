@@ -1,0 +1,17 @@
+{
+ "wires": {
+  "E": {},
+  "sites": [],
+  "upgrades": []
+ },
+ "battery": {
+  "E": {},
+  "sites": [],
+  "upgrades": []
+ },
+ "co-opt": {
+  "E": {},
+  "sites": [],
+  "upgrades": []
+ }
+}

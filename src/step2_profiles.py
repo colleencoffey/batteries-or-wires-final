@@ -1,17 +1,19 @@
-"""Step 4: hourly load shape, LMPs and representative days.
+"""Step 2: hourly load shape, LMPs and representative days.
 
 Every node follows the same normalized shape alpha_t (peak = 1), so the load
 at node j in hour t is g x p_base_j x alpha_t.
 
-Outputs in data/processed/: alpha.npy, lmp.npy (8760 each), repdays.csv
-Run:  python -m src.profiles
+Needs the two CSVs from step 1. Outputs in data/processed/: alpha.npy, lmp.npy
+(8760 hours each) and repdays.csv.
+
+Run:  uv run src/step2_profiles.py
 """
 
 import numpy as np
 import pandas as pd
 from sklearn.cluster import KMeans
 
-from .config import PROC, load_params, path, require
+from config import PROC, load_params, path, require
 
 HOURS = 8760
 
@@ -60,29 +62,25 @@ def representative_days(total, lmp, k, seed=0):
     return rd
 
 
-def main():
-    p = load_params()
-    alpha = read_shape(p)
-    lmp = read_lmp(p)
-    np.save(PROC / "alpha.npy", alpha)
-    np.save(PROC / "lmp.npy", lmp)
-    print(
-        f"Load peak at hour {alpha.argmax()} (hour of day {alpha.argmax() % 24}); "
-        f"max LMP at hour of day {lmp.argmax() % 24}. These should look sensible together."
-    )
+# ---------------------------------------------------------------- run
+p = load_params()
+alpha = read_shape(p)
+lmp = read_lmp(p)
+np.save(PROC / "alpha.npy", alpha)
+np.save(PROC / "lmp.npy", lmp)
+print(
+    f"Load peak at hour {alpha.argmax()} (hour of day {alpha.argmax() % 24}); "
+    f"max LMP at hour of day {lmp.argmax() % 24}. These should look sensible together."
+)
 
-    rd = representative_days(alpha, lmp, p["repdays"]["k"], p["repdays"]["seed"])
-    rd.to_csv(PROC / "repdays.csv", index=False)
-    print(rd.to_string(index=False))
+rd = representative_days(alpha, lmp, p["repdays"]["k"], p["repdays"]["seed"])
+rd.to_csv(PROC / "repdays.csv", index=False)
+print(rd.to_string(index=False))
 
-    L, C = alpha.reshape(365, 24), lmp.reshape(365, 24)
-    e = sum(w * L[d].sum() for d, w in zip(rd.day, rd.weight)) / L.sum() - 1
-    c = (
-        sum(w * (L[d] * C[d]).sum() for d, w in zip(rd.day, rd.weight)) / (L * C).sum()
-        - 1
-    )
-    print(f"Representative days vs full year: energy {e:+.2%}, energy cost {c:+.2%}")
-
-
-if __name__ == "__main__":
-    main()
+L, C = alpha.reshape(365, 24), lmp.reshape(365, 24)
+e = sum(w * L[d].sum() for d, w in zip(rd.day, rd.weight)) / L.sum() - 1
+c = (
+    sum(w * (L[d] * C[d]).sum() for d, w in zip(rd.day, rd.weight)) / (L * C).sum()
+    - 1
+)
+print(f"Representative days vs full year: energy {e:+.2%}, energy cost {c:+.2%}")

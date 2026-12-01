@@ -1,85 +1,88 @@
-"""Step 9: sweep growth levels, solve the three scenarios, save results.
+"""Step 6: the three scenarios (wires only, batteries only, co-optimized) over load growth,
+on the IEEE 13-node feeder and then the IEEE 123.
 
-Run:  python run_experiments.py               (full sweep)
-      python run_experiments.py --g 1.4       (one growth level)
-      python run_experiments.py --validate    (adds checks 8a-8c)
-      python run_experiments.py --unscreened  (batteries allowed at every bus)
+  13-node: small, so no screen. Every line a bigger conductor can upgrade is a candidate
+           upgrade, and every bus is a candidate battery site.
+  123:     the AC screen picks the candidates at each growth level (its table is saved for
+           step 9).
+
+Needs steps 4 and 5 to have built the feeder tables.
+
+Run:  uv run src/step6_sweep.py      (about 15 minutes; battery-only on the 123 is the slow one)
 """
-import argparse
+
 import json
 
 import pandas as pd
 
-from src.config import RESULTS, load_params
-from src.data import make_data, energy_baseline
-from src.milp import build_milp, solve, extract, simultaneous_charge_discharge
-from src.screen import Screener
+from config import PROC, RESULTS, load_params
+from data import energy_baseline, load_tables, make_data
+from milp import build_milp, extract, simultaneous_charge_discharge, solve
+from screen import Screener
 
-SCENARIOS = [("wires", dict(allow_batt=False)),
-             ("battery", dict(allow_upg=False)),
-             ("co-opt", dict())]
+FEEDER13 = PROC / "feeder13"
+SCENARIOS = [
+    ("wires", dict(allow_batt=False)),
+    ("battery", dict(allow_upg=False)),
+    ("co-opt", dict()),
+]
+
+p = load_params()
 
 
-def run_level(g, sc, p, validate=False, unscreened=False):
-    O, B, table, info = sc.run(g)
-    table.to_csv(RESULTS / f"screen_g{g:.2f}.csv", index=False)
-    if unscreened:
-        B = set(sc.buses.bus) - {sc.head}
-    D = make_data(g, U=O, B=B, params=p)
+def solve_scenarios(feeder, g, D):
+    """Solve the three scenarios on one feeder at one growth level; return one row each."""
     base_energy = energy_baseline(D)
-    rows, plans = [], {}
+    rows = []
+    plans = {}
     for name, flags in SCENARIOS:
         m, V = build_milp(D, **flags)
         ok = solve(m, p["model"]["mip_gap"], p["model"]["time_limit_s"])
-        row = dict(g=g, scenario=name, feasible=ok, unscreened=unscreened,
-                   n_candidate_lines=len(O), n_candidate_sites=len(B), solve_s=m.Runtime, **info)
+        row: dict = dict(feeder=feeder, g=g, scenario=name, feasible=ok)
+        row["n_candidate_lines"] = len(D["U"])
+        row["n_candidate_sites"] = len(D["B"])
+        row["n_buses"] = len(D["buses"])
+        row["solve_s"] = m.Runtime
         if ok:
             plan = extract(V)
             plans[name] = plan
-            row.update(cost=m.ObjVal, cost_above_energy=m.ObjVal - base_energy,
-                       batt_MWh=sum(plan["E"].values()), n_sites=len(plan["sites"]),
-                       n_upgrades=len(plan["upgrades"]),
-                       simul_cd=len(simultaneous_charge_discharge(V)))
+            row["cost"] = m.ObjVal
+            row["cost_above_energy"] = m.ObjVal - base_energy
+            row["batt_MWh"] = sum(plan["E"].values())
+            row["n_sites"] = len(plan["sites"])
+            row["n_upgrades"] = len(plan["upgrades"])
+            row["sites"] = " ".join(plan["sites"])
+            row["upgrades"] = " ".join(plan["upgrades"])
+            row["simul_cd"] = len(simultaneous_charge_discharge(V))
+            print(f"{feeder:>3s} g={g:.2f} {name:8s} cost above energy ${row['cost_above_energy']:,.0f}/yr  "
+                  f"batt {row['batt_MWh']:.2f} MWh at [{row['sites']}]  upgrades [{row['upgrades']}]")
+        else:
+            print(f"{feeder:>3s} g={g:.2f} {name:8s} infeasible")
         rows.append(row)
-        print(f"g={g:.2f} {name:8s} feasible={ok} "
-              + (f"cost above energy=${row['cost_above_energy']:,.0f}/yr "
-                 f"batt={row['batt_MWh']:.2f} MWh sites={row['n_sites']} "
-                 f"upgrades={row['n_upgrades']}" if ok else ""))
-
-        if validate and ok:
-            from src.validate import compare_flows, check_plan_in_ac, check_all_days
-            if name == "wires":
-                peak_day = D["days"][0]
-                cf = compare_flows(sc, D, V, g, [(peak_day, t) for t in range(24)])
-                cf.to_csv(RESULTS / f"8a_flows_g{g:.2f}.csv", index=False)
-            if name == "co-opt":
-                viol = check_plan_in_ac(sc, D, V, g)
-                viol.to_csv(RESULTS / f"8b_ac_violations_g{g:.2f}.csv", index=False)
-                sc.__init__(p)   # rebuild: 8b added battery loads to the circuit
-                bad = check_all_days(g, plan, O, params=p)
-                json.dump(bad, open(RESULTS / f"8c_infeasible_days_g{g:.2f}.json", "w"))
-
-    tag = "_unscreened" if unscreened else ""
-    with open(RESULTS / f"plans_g{g:.2f}{tag}.json", "w") as f:
-        json.dump(plans, f, indent=1, default=str)
+    with open(RESULTS / f"plans_{feeder}_g{g:.2f}.json", "w") as f:
+        json.dump(plans, f, indent=1)
     return rows
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--g", type=float, nargs="*", help="growth levels (default: params.yaml)")
-    ap.add_argument("--validate", action="store_true")
-    ap.add_argument("--unscreened", action="store_true")
-    args = ap.parse_args()
-    p = load_params()
-    sc = Screener(p)
-    rows = []
-    for g in args.g or p["growth_levels"]:
-        rows += run_level(g, sc, p, validate=args.validate, unscreened=args.unscreened)
-    out = RESULTS / ("sweep_unscreened.csv" if args.unscreened else "sweep.csv")
-    pd.DataFrame(rows).to_csv(out, index=False)
-    print(f"Saved {out}")
+rows = []
 
+# ---------------------------------------------------------------- IEEE 13-node
+lines13, buses13, head13 = load_tables(FEEDER13)
+upgradable = lines13[(lines13.kind == "line") & (lines13.new_rating_mva > lines13.rating_mva)]
+U13 = upgradable["to"].tolist()
+B13 = [bus for bus in buses13.bus if bus != head13]
+for g in p["feeder13"]["growth_levels"]:
+    D = make_data(g, U=U13, B=B13, params=p, proc=FEEDER13)
+    rows += solve_scenarios("13", g, D)
 
-if __name__ == "__main__":
-    main()
+# ---------------------------------------------------------------- IEEE 123
+sc = Screener(p)
+for g in p["growth_levels"]:
+    # O: overloaded lines (candidate upgrades), B: buses downstream of them (candidate sites)
+    O, B, table, info = sc.run(g)
+    table.to_csv(RESULTS / f"screen_g{g:.2f}.csv", index=False)
+    D = make_data(g, U=O, B=B, params=p)
+    rows += solve_scenarios("123", g, D)
+
+pd.DataFrame(rows).to_csv(RESULTS / "step6_sweep.csv", index=False)
+print(f"Saved {RESULTS / 'step6_sweep.csv'}")

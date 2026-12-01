@@ -1,13 +1,14 @@
-"""Step 2: write an OpenDSS model of the IEEE 123 feeder from the spreadsheets,
-then check it against Kersting's published voltages.
+"""Library: the three-phase OpenDSS model of the IEEE 123 feeder.
+
+write_model() writes it from the spreadsheets, Feeder solves it, and compare_published()
+checks it against Kersting's published voltages (run in step5_feeder123.py).
 
 Regulators are transformers whose starting taps come from params.yaml (Kersting's
 published taps). For screening and validation they also get RegControls with the
 settings in 'Regulator Data.xls', so taps follow the load as they would in the
 field. The comparison with Kersting's results uses fixed taps.
 
-Run:  python -m src.build_dss
-Writes data/processed/dss/*.dss and prints the comparison with published results.
+The model files are written to data/processed/dss/.
 """
 import math
 
@@ -15,8 +16,8 @@ import numpy as np
 import pandas as pd
 import opendssdirect as dss
 
-from .config import PROC, load_params
-from .ieee123 import network, REF, PH_IDX, PHASES_BY_CONFIG
+from config import PROC, load_params
+from kersting import network, REF, PH_IDX, PHASES_BY_CONFIG
 
 DSS_DIR = PROC / "dss"
 MODEL_CODE = {"PQ": 1, "Z": 2, "I": 5}
@@ -220,15 +221,3 @@ def regulator_taps():
         out[dss.Transformers.Name()] = dss.Transformers.Tap()
         i = dss.Transformers.Next()
     return out
-
-
-if __name__ == "__main__":
-    compare_published()
-    # with regulator controls on, the taps should settle near Kersting's values
-    f = Feeder(constant_power=False, regcontrol=True)
-    f.set_loads(1.0)
-    f.solve()
-    print("\nTaps chosen by the regulator controls at the published loads "
-          "(Kersting: RG1 7, RG2 -1, RG3 0/-1, RG4 8/1/5):")
-    for name, ratio in regulator_taps().items():
-        print(f"  {name}: tap {round((ratio - 1) / 0.00625):+d}")

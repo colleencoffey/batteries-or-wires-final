@@ -1,0 +1,5 @@
+g,wires_feasible,max_flow_err_kw,max_flow_err_pct_of_head,coopt_batt_MWh,coopt_upgrades,n_overload_hours,worst_loading,n_voltage_violations,worst_voltage,voltage_buses,n_infeasible_days,infeasible_days
+1.2,True,81.23658974263125,2.4596464633920774,0.0,3,0,,3,1.0511380359539086,83,0,
+1.4,True,111.71334210240235,2.886519228457297,0.0,4,0,,10,1.0518535470448918,82 83,0,
+1.6,False,,,1.7526455668128982,4,0,,7,1.0520633203471719,82 83,0,
+1.8,False,,,5.303226065655149,4,0,,14,1.0524173276171096,82 83,0,
