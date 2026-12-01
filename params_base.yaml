@@ -1,0 +1,81 @@
+# All study inputs for the IEEE 123 case. Fill every TODO before running.
+# Give each number its source in a comment.
+
+feeder:
+  xls_dir: data/raw/feeder123        # unzip feeder123.zip here (the .xls files)
+  head_bus: "150"
+  v_ll_kv: 4.16
+  # Kersting's published taps (Word doc, "Voltage Regulator Data"). Used as the
+  # starting taps in OpenDSS and for the check against his results.
+  # Tap ratio = 1 + 0.00625 x tap.
+  regulator_taps:
+    RG1: {A: 7, B: 7, C: 7}          # 150 -> 149, 3-phase ganged
+    RG2: {A: -1}                     # at 9, on 9 -> 14
+    RG3: {A: 0, C: -1}               # at 25, on 25 -> 26
+    RG4: {A: 8, B: 1, C: 5}          # at 160, on 160 -> 67
+
+ratings:
+  # Conductor ampacity (A) by line configuration. Verify each value and cite it
+  # (e.g. Kersting, Distribution System Modeling and Analysis, Appendix A).
+  ampacity_by_config:
+    1: 530    # 336.4 ACSR, IEEE DSA Subcommittee test feeder paper, Table 3
+    2: 530
+    3: 530
+    4: 530
+    5: 530
+    6: 530
+    7: 530
+    8: 530
+    9: 230   # 1/0 ACSR, same paper, Table 3
+    10: 230
+    11: 230
+    12: 175  # 1/0 AA concentric-neutral 15 kV cable, in 4-inch duct, same paper, Table 5
+  derate_for_unbalance: true         # divide each 3-phase line's rating by its phase-imbalance factor
+
+loads:
+  # Kersting's spot loads are treated as a FUTURE peak. Today's base load =
+  # published load / published_load_growth, so g = published_load_growth
+  # reproduces the published case.
+  published_load_growth: 1.3
+  shape_csv: data/raw/load_shape_2025.csv   # TODO: 8760 rows, column 'load' (any units; normalized to peak = 1)
+
+base:
+  s_base_mva: 1.0
+
+prices:
+  lmp_csv: data/raw/lmp_2025.csv     # TODO: 8760 rows, columns hour_of_year (0..8759), lmp ($/MWh)
+
+costs:
+  discount_rate: 0.07
+  battery_capex_per_kw: 1659         # NLR ATB 4-hour battery, $/kW, 2026 moderate case
+  battery_fom_per_kw_yr: 37.5        # ATB fixed O&M, $/kW-yr
+  battery_life_yr: 15                # ATB
+  round_trip_efficiency: 0.85          # ATB
+  site_fixed_cost_per_yr: 30000       # $/yr per battery site (state your assumption)
+  degradation_per_mwh: 5             # $/MWh discharged
+  upgrade_cost_per_mile: 1272000        # PG&E DUPR, $/mile reconductoring
+  upgrade_life_yr: 40
+  upgrade_new_ampacity: 730          # 556.5 ACSR, same paper, Table 3
+
+model:
+  regulator_mode: range              # range: each regulator picks its ratio every hour within the limits below
+                                     # fixed: taps stay at regulator_taps (over-voltages at light load)
+  reg_min_ratio: 0.9                 # 16 steps of 0.625% down
+  reg_max_ratio: 1.1                 # 16 steps up
+  K: 16
+  h: 4
+  V0: 1.0
+  vmin: 0.95
+  vmax: 1.05
+  ebar_factor: 4.0
+  mip_gap: 1.0e-4                    # within 0.01% of optimal
+  time_limit_s: 600                  # 10 minutes per solve at most
+
+repdays:
+  k: 8
+  seed: 0
+
+screen:
+  margin: 0.95
+
+growth_levels: [1.0, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.4, 1.5, 1.6, 1.8, 2.0, 2.2, 2.4]
