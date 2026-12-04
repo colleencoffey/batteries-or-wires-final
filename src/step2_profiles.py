@@ -1,6 +1,6 @@
 """Step 2: hourly load shape, LMPs and representative days.
 
-Every node follows the same normalized shape alpha_t (peak = 1), so the load
+Every node follows the same normalized shape alpha_t (peak = 1). The load
 at node j in hour t is g x p_base_j x alpha_t.
 
 Needs the two CSVs from step 1. Outputs in data/processed/: alpha.npy, lmp.npy

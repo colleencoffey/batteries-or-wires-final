@@ -1,24 +1,21 @@
-# All study inputs for the IEEE 123 case. Fill every TODO before running.
-# Give each number its source in a comment.
 
 feeder:
   xls_dir: data/raw/feeder123        # unzip feeder123.zip here (the .xls files)
   head_bus: "150"
   v_ll_kv: 4.16
-  # Kersting's published taps (Word doc, "Voltage Regulator Data"). Used as the
-  # starting taps in OpenDSS and for the check against his results.
-  # Tap ratio = 1 + 0.00625 x tap.
+  # IEEE (Kersting's) published taps (Word doc titled, "IEEE 123 Node Test Feeder Letterhead.doc"). These are used as the
+  # starting taps in OpenDSS and for the check against the IEEE Kersting published solution.
+  # Tap ratio = 1 + 0.00625 x tap. 123 bus feeder has 4 voltage regulators. Each tap changes the voltage by 0.625%, from −16 to +16 (±10%)
   regulator_taps:
-    RG1: {A: 7, B: 7, C: 7}          # 150 -> 149, 3-phase ganged
-    RG2: {A: -1}                     # at 9, on 9 -> 14
-    RG3: {A: 0, C: -1}               # at 25, on 25 -> 26
-    RG4: {A: 8, B: 1, C: 5}          # at 160, on 160 -> 67
+    RG1: {A: 7, B: 7, C: 7}          # at substation, 150 -> 149, 3-phase ganged (one control moves all 3 phases)
+    RG2: {A: -1}                     # at node 9, on 9 -> 14
+    RG3: {A: 0, C: -1}               # at node 25, on 25 -> 26
+    RG4: {A: 8, B: 1, C: 5}          # at node 160, on 160 -> 67; loads are unbalanced
 
 ratings:
-  # Conductor ampacity (A) by line configuration. Verify each value and cite it
-  # (e.g. Kersting, Distribution System Modeling and Analysis, Appendix A).
+  # Using assumed conductor ampacity (A) by line configuration. There are 12 configurations in the 123 bus feeder. All values are from paper "Radial Distribution Test Feeders."
   ampacity_by_config:
-    1: 530    # 336.4 ACSR, IEEE DSA Subcommittee test feeder paper, Table 3
+    1: 530    # 336.4 ACSR, Test Feeder Paper, Table 3
     2: 530
     3: 530
     4: 530
@@ -26,44 +23,47 @@ ratings:
     6: 530
     7: 530
     8: 530
-    9: 230   # 1/0 ACSR, same paper, Table 3
+    9: 230   # 1/0 ACSR, Test Feeder Paper, Table 3
     10: 230
     11: 230
-    12: 175  # 1/0 AA concentric-neutral 15 kV cable, in 4-inch duct, same paper, Table 5
-  derate_for_unbalance: true         # divide each 3-phase line's rating by its phase-imbalance factor
+    12: 175  # 1/0 AA concentric-neutral 15 kV cable, in 4-inch duct, Test Feeder Paper, Table 5
+  derate_for_unbalance: true         # divide each 3-phase line's rating by its phase-imbalance factor, makes the model reduce each line's rating to account for unequal loading across phases
 
 loads:
-  # Kersting's spot loads are treated as a FUTURE peak. Today's base load =
+  # Today's base load =
   # published load / published_load_growth, so g = published_load_growth
-  # reproduces the published case.
   published_load_growth: 1.3
-  shape_csv: data/raw/load_shape_2025.csv   # TODO: 8760 rows, column 'load' (any units; normalized to peak = 1)
+  shape_csv: data/raw/load_shape_2025.csv 
 
 base:
   s_base_mva: 1.0
 
 prices:
-  lmp_csv: data/raw/lmp_2025.csv     # TODO: 8760 rows, columns hour_of_year (0..8759), lmp ($/MWh)
+  lmp_csv: data/raw/lmp_2025.csv    
 
 costs:
   discount_rate: 0.07
-  battery_capex_per_kw: 1659         # NLR ATB 4-hour battery, $/kW, 2026 moderate case
+  battery_capex_per_kw: 1659         # NLR 2024 ATB 4-hour battery, $/kW, 2026 moderate case
   battery_fom_per_kw_yr: 37.5        # ATB fixed O&M, $/kW-yr
   battery_life_yr: 15                # ATB
-  round_trip_efficiency: 0.85          # ATB
-  site_fixed_cost_per_yr: 30000       # $/yr per battery site (state your assumption)
-  degradation_per_mwh: 5             # $/MWh discharged
-  upgrade_cost_per_mile: 1272000        # PG&E DUPR, $/mile reconductoring
-  upgrade_life_yr: 40
-  upgrade_new_ampacity: 730          # 556.5 ACSR, same paper, Table 3
+  round_trip_efficiency: 0.85        # ATB
+  site_fixed_cost_per_yr: 30000      # assumed $/yr per battery site
+  degradation_per_mwh: 5             # assumed $/MWh degradation cost
+  upgrade_cost_per_mile: 1272000     # PG&E Unit Cost Guide, $/mile overhead urban conductor, $241/ft × 5,280 ft/mile = $1,272,480
+  upgrade_life_yr: 40                # assumed life of line upgrades
+  upgrade_new_ampacity: 730          # 556.5 ACSR, Test Feeder Paper, Table 3
+  # For the 13 bus system, a line that already has the upgrade conductor is upgraded by building a
+  # second, parallel 556.5 ACSR circuit beside it. None of the 123's lines need this because none of them are already at the upgrade value.
+  parallel_cost_per_mile: 2476000    # new wood pole line $228/ft (SDG&E draft 2026 unit cost guide)
+                                     # + overhead conductor $241/ft (PG&E Unit Cost Guide, Bay), x  × 5,280 ft/mile
 
 model:
   # each regulator picks its ratio every hour within these limits
   reg_min_ratio: 0.9                 # 16 steps of 0.625% down
   reg_max_ratio: 1.1                 # 16 steps up
-  K: 16
-  h: 4
-  V0: 1.0
+  K: 16         # sides of polygon in model
+  h: 4          # battery duration
+  V0: 1.0       #assumed voltage at substation
   vmin: 0.95
   vmax: 1.05
   ebar_factor: 4.0
@@ -75,24 +75,23 @@ repdays:
   seed: 0
 
 screen:
-  margin: 0.95
+  margin: 0.95          #how close to its rating a line must get in the screening step before it is treated as overloaded
 
 growth_levels: [1.0, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.4, 1.5, 1.6, 1.8, 2.0, 2.2, 2.4]
 
-# IEEE 13-node feeder: the small test feeder for step2_feeder13.py (Andy's middle step).
-# Same rating rule as the 123 (ampacity x phases x V_LN, derated for unbalance), same
-# upgrade conductor (costs.upgrade_new_ampacity) and same base-load convention
-# (published loads / loads.published_load_growth).
+# IEEE 13-node feeder
 feeder13:
   xls_dir: data/raw/feeder13
   head_bus: "650"
   v_ll_kv: 4.16
   ampacity_by_config:
-    601: 730    # 556.5 ACSR 26/7, same source as the 123's 556.5 ACSR
-    602: 340    # 4/0 ACSR 6/1, Kersting, Distribution System Modeling and Analysis, App. B
-    603: 230    # 1/0 ACSR, same as the 123's 1/0 ACSR
+    601: 730    # 556.5 ACSR 26/7, Test Feeder Paper, Table 3
+    602: 340    # 4/0 ACSR 6/1, Test Feeder Paper, Table 3 
+    603: 230    # 1/0 ACSR, Test Feeder Paper, Table 3 
     604: 230
     605: 230
-    606: 329    # 250 kcmil AA, Kersting App. B bare-conductor ampacity (not derated for duct)
-    607: 202    # 1/0 AA, Kersting App. B bare-conductor ampacity (not derated for duct)
-  growth_levels: [1.0, 1.2, 1.4, 1.6, 1.8, 2.0]   # step 3 sweep on the 13-node feeder
+    606: 260    # 250 kcmil AA concentric neutral, Test Feeder Paper, Table 5 (in 4-inch duct)
+    607: 165    # 1/0 AA tape shielded, Test Feeder Paper, Table 6 (in 4-inch duct)
+
+  limit_transformer: false     #the transformer has no thermal limit, like the regulator and switch. Its impedance still counts in the voltage-drop calculation
+  growth_levels: [1.0, 1.2, 1.4, 1.6, 1.8, 2.0]  

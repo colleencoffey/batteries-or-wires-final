@@ -23,12 +23,14 @@ def cost_inputs(p):
         cdeg=require(p, "costs", "degradation_per_mwh"),
         upg_per_mile_yr=require(p, "costs", "upgrade_cost_per_mile")
         * crf(r, c["upgrade_life_yr"]),
+        par_per_mile_yr=require(p, "costs", "parallel_cost_per_mile")
+        * crf(r, c["upgrade_life_yr"]),
     )
 
 
 def load_tables(proc=PROC):
     """Feeder tables written by step5_feeder123.py (123) or step4_feeder13.py (13-node, its own folder)."""
-    lines = pd.read_csv(proc / "lines.csv", dtype={"from": str, "to": str})
+    lines = pd.read_csv(proc / "lines.csv", dtype={"from": str, "to": str, "upgrade_type": str})
     buses = pd.read_csv(proc / "buses.csv", dtype={"bus": str, "parent": str})
     head = buses.loc[buses.is_head, "bus"].iloc[0]
     return lines, buses, head
@@ -69,7 +71,13 @@ def make_data(g, U, B, days=None, weights=None, params=None, proc=PROC):
         reg_range={j: (m["reg_min_ratio"], m["reg_max_ratio"]) for j in L.index[L.kind == "reg"]},
         S=L.rating_mva.to_dict(),
         dS=(L.new_rating_mva - L.rating_mva).clip(lower=0).to_dict(),
-        CU=(cost["upg_per_mile_yr"] * L.length_mi).to_dict(),
+        # reconductoring, or a parallel circuit where the line already has the upgrade conductor
+        CU=(
+            L.length_mi
+            * L.upgrade_type.fillna("")
+            .map({"parallel": cost["par_per_mile_yr"]})
+            .fillna(cost["upg_per_mile_yr"])
+        ).to_dict(),
         U=list(U),
         B=list(B),
         days=list(days),

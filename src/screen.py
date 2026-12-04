@@ -15,13 +15,16 @@ from data import load_tables
 
 
 def ampacities(p, lines, upgraded=()):
-    """Ampacity (A) of each line edge, keyed by child bus; upgraded edges get the new conductor."""
+    """Ampacity (A) of each line edge, keyed by child bus. An upgraded edge gets the upgrade
+    conductor, or the old conductor plus a parallel one (see tree.upgrade_for)."""
+    from tree import upgrade_for
+
     amp = {int(k): v for k, v in p["ratings"]["ampacity_by_config"].items()}
     new = p["costs"]["upgrade_new_ampacity"]
     out = {}
     for _, l in lines[lines.kind == "line"].iterrows():
         a = amp[int(l.config)]
-        out[l.to] = max(a, new) if l.to in upgraded else a
+        out[l.to] = upgrade_for(a, new)[0] if l.to in upgraded else a
     return out
 
 

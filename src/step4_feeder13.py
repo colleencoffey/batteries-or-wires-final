@@ -1,18 +1,7 @@
-"""Step 4: the IEEE 13-node feeder, the small test before the 123 (Andy's middle step).
+"""Step 4: the IEEE 13-node feeder.
 
-  1. Build the single-phase tree tables with the same readers and builder as the 123
-     (kersting.py and tree.build_tables). Kersting's 13-node spreadsheets have the
-     same layout as the 123's. Three things are new and handled here:
-       - the regulator 650 -> 632 (spliced in the same way as for the 123),
-       - the in-line transformer XFM-1 (633 -> 634) and the switch 671 -> 692,
-       - the 632-671 distributed load, split half to each end.
-  2. Dispatch-only test (Andy: "build and test the dispatch part first"): fix the
-     investments (no upgrades, one battery chosen by hand), solve only the hourly
-     operation, and check that it makes physical sense.
-
-The full model (three scenarios over load growth) runs on this feeder in step 6.
-
-Run:  uv run src/step4_feeder13.py
+     Builds the single-phase tree tables with the same readers and builder as the 123 bus system
+     (ieee_feeders.py and tree.build_tables). 
 """
 
 import copy
@@ -24,7 +13,7 @@ import pandas as pd
 from opendss import line_name
 from config import PROC, RESULTS, load_params, path
 from data import make_data
-from kersting import read_caps, read_impedances, read_lines, read_loads
+from ieee_feeders import read_caps, read_impedances, read_lines, read_loads
 from milp import build_milp, solve, fix_plan, simultaneous_charge_discharge
 from tree import build_tables
 
@@ -33,7 +22,7 @@ OUT = PROC / "feeder13"
 # Phases of each line configuration (from config data.xls and UG config.xls)
 PHASES = {601: "ABC", 602: "ABC", 603: "BC", 604: "AC", 605: "C", 606: "ABC", 607: "A"}
 
-# The study's parameters, pointed at the 13-node feeder and its conductors
+# The study's parameters
 p = load_params()
 p13 = copy.deepcopy(p)
 p13["feeder"]["xls_dir"] = p["feeder13"]["xls_dir"]
@@ -51,7 +40,9 @@ def read_distributed_load():
     row = sheet.iloc[4]
     node_a = str(int(row[0]))
     node_b = str(int(row[1]))
+    conn = str(row[2]).strip().upper()[0]         
     half = dict(
+        conn=conn,
         p1=row[3] / 2,
         q1=row[4] / 2,
         p2=row[5] / 2,
@@ -63,19 +54,23 @@ def read_distributed_load():
 
 
 def feeder13_network():
-    """The 13-node feeder in the same dict shape as kersting.network()."""
+    """The 13-node feeder in the same dict shape as ieee_feeders.network()."""
     lines = read_lines(p13, PHASES)
-    # The regulator sits at 650 on line 650-632: the line now starts at the regulator's node
+    # The regulator sits at 650 on line 650-632. The line now starts at the regulator's node
     lines.loc[lines.a == HEAD, "a"] = "rg60"
     regulator = dict(name="RG60", at=HEAD, own_node="rg60", phases="ABC")
 
     # 500 kVA, R 1.1 %, X 2 % (Transformer data.xls), converted to the 1 MVA base
     transformer = dict(a="633", b="634", r_pu=0.011 / 0.5, x_pu=0.02 / 0.5)
+    if p["feeder13"]["limit_transformer"]:
+        transformer["rating_mva"] = 0.5
 
-    # Spot loads plus the distributed load; one row per node
-    columns = ["node", "p1", "q1", "p2", "q2", "p3", "q3"]
-    loads = pd.concat([read_loads(p13)[columns], read_distributed_load()])
-    loads = loads.groupby("node", as_index=False).sum()
+    # Spot loads plus the distributed load. load_rows keeps one row per load with its
+    # connection;
+    # loads has one row per node, for the tree's base loads.
+    columns = ["node", "conn", "p1", "q1", "p2", "q2", "p3", "q3"]
+    load_rows = pd.concat([read_loads(p13)[columns], read_distributed_load()[columns]])
+    loads = load_rows.drop(columns="conn").groupby("node", as_index=False).sum()
 
     return dict(
         lines=lines,
@@ -83,51 +78,79 @@ def feeder13_network():
         regs=[regulator],
         xfmrs=[transformer],
         loads=loads,
+        load_rows=load_rows,
         caps=read_caps(p13),
         Z=read_impedances("impedances13.csv"),
     )
 
 
+# Nominal phase voltages (p.u. magnitude, balanced): A at 0, B at -120, C at +120 degrees
+V_PHASE = np.exp(1j * np.radians([0.0, -120.0, 120.0]))
+DELTA_PAIRS = [(0, 1), (1, 2), (2, 0)]  # p1/p2/p3 of a delta load: AB, BC, CA
+
+
+def node_currents(net):
+    """Phase currents (3 complex values, arbitrary units) drawn at each node at nominal
+    voltage: I = conj(S / V). A wye load on phase k draws its current on phase k. A delta
+    load between phases x and y draws I_xy on phase x and -I_xy on phase y. Capacitors are
+    wye and inject current (negative kvar)."""
+    current = {}
+
+    def add(node, i3):
+        current[node] = current.get(node, np.zeros(3, complex)) + i3
+
+    for _, row in net["load_rows"].iterrows():
+        s3 = np.array([row.p1 + 1j * row.q1, row.p2 + 1j * row.q2, row.p3 + 1j * row.q3])
+        i3 = np.zeros(3, complex)
+        if row.conn == "D":
+            for k, (x, y) in enumerate(DELTA_PAIRS):
+                i_xy = np.conj(s3[k] / (V_PHASE[x] - V_PHASE[y]))
+                i3[x] += i_xy
+                i3[y] -= i_xy
+        else:
+            i3 = np.conj(s3 / V_PHASE)
+        add(row.node, i3)
+    for _, row in net["caps"].iterrows():
+        s3 = -1j * np.array([row.qa, row.qb, row.qc])
+        add(row.node, np.conj(s3 / V_PHASE))
+    return current
+
+
 def imbalance_factors(net):
-    """Max / mean phase load downstream of each line, keyed by line name.
+    """Max / mean phase current through each line (and the transformer), from the currents
+    of every load downstream of it.
 
     The 123 gets this ratio from an OpenDSS power flow. The 13-node has no OpenDSS model,
-    so use the load table instead. Every load follows the same hourly shape, so the ratio
-    is the same in every hour."""
+    so this comes from the loads' phase currents at nominal voltage, which ignores
+    losses and voltage drop.
+    Returns ({line name: factor}, transformer factor)."""
     # the feeder as a tree rooted at the head
     edges = list(zip(net["lines"].a, net["lines"].b))
     edges += [(HEAD, "rg60"), ("671", "692"), ("633", "634")]
     tree = nx.bfs_tree(nx.Graph(edges), HEAD)
+    current = node_currents(net)
 
-    # net complex load per phase at each node (kW + j kvar, capacitors subtract kvar)
-    node_load = {}
-    for _, row in net["loads"].iterrows():
-        node_load[row.node] = np.array(
-            [row.p1 + 1j * row.q1, row.p2 + 1j * row.q2, row.p3 + 1j * row.q3]
-        )
-    for _, row in net["caps"].iterrows():
-        caps = np.array([row.qa, row.qb, row.qc])
-        node_load[row.node] = node_load.get(row.node, np.zeros(3, complex)) - 1j * caps
-
-    factors = {}
-    for _, line in net["lines"].iterrows():
+    def factor(top, phases):
         downstream = np.zeros(3, complex)
-        for node in [line.b] + list(nx.descendants(tree, line.b)):
-            downstream += node_load.get(node, np.zeros(3, complex))
-        phase_idx = ["ABC".index(ph) for ph in line.phases]
-        magnitudes = np.abs(downstream[phase_idx])
-        if magnitudes.mean() > 0:
-            factors[line_name(line.a, line.b)] = magnitudes.max() / magnitudes.mean()
-        else:
-            factors[line_name(line.a, line.b)] = 1.0
-    return factors
+        for node in [top] + list(nx.descendants(tree, top)):
+            downstream += current.get(node, np.zeros(3, complex))
+        magnitudes = np.abs(downstream[["ABC".index(ph) for ph in phases]])
+        return magnitudes.max() / magnitudes.mean() if magnitudes.mean() > 0 else 1.0
+
+    lines = {
+        line_name(line.a, line.b): factor(line.b, line.phases)
+        for _, line in net["lines"].iterrows()
+    }
+    return lines, factor("634", "ABC")
 
 
 # ---------------------------------------------------------------- 1. tables
 net = feeder13_network()
+line_factors, xfm_factor = imbalance_factors(net)
+net["xfmrs"][0]["unbalance"] = xfm_factor
 OUT.mkdir(parents=True, exist_ok=True)
-lines, buses = build_tables(p13, net, imbalance_factors(net), OUT)
-print("(Kersting's published total: 3466 kW)\n")
+lines, buses = build_tables(p13, net, line_factors, OUT)
+print("(IEEE's published total: 3466 kW)\n")
 show = [
     "from",
     "to",
@@ -137,6 +160,7 @@ show = [
     "rating_mva",
     "new_rating_mva",
     "unbalance",
+    "upgrade_type",
 ]
 print(lines[show].round(3).to_string(index=False))
 

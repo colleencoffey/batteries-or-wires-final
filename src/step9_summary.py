@@ -43,22 +43,19 @@ def cost_table(sweep):
 
 
 # ------------------------------------------------------------------ step 1
-header("Step 3. 2-bus toy: model code vs. hand calculation ($/day)")
+header("Step 3. 2-bus toy: model code vs. the proposal's Table 4 ($/day)")
 toy = read("step3_toy.csv")
 if toy is not None:
-    toy = toy.set_index(["rating", "scenario"])
+    toy = toy.set_index("scenario")
     hand = {"do-nothing": "infeasible", "wires": 920.0, "battery": 760.0, "co-opt": 760.0}
-    print(f"{'scenario':12s} {'16-gon (model)':>15s} {'exact circle':>13s} {'hand calc':>11s}")
+    print(f"{'scenario':12s} {'model':>11s} {'Table 4':>11s} {'battery MWh':>12s}")
     for scenario in ["do-nothing", "wires", "battery", "co-opt"]:
-        if toy.loc[("polygon", scenario), "feasible"]:
-            polygon = f"{toy.loc[('polygon', scenario), 'cost']:.1f}"
-            exact = f"{toy.loc[('exact', scenario), 'cost']:.1f}"
+        if toy.loc[scenario, "feasible"]:
+            model = f"{toy.loc[scenario, 'total']:.1f}"
+            mwh = f"{toy.loc[scenario, 'E_MWh']:.2f}"
         else:
-            polygon = "infeasible"
-            exact = "infeasible"
-        print(f"{scenario:12s} {polygon:>15s} {exact:>13s} {str(hand[scenario]):>11s}")
-    print("The polygon limits the line to cos(pi/16) x 10 = 9.81 MW, so the battery shaves 2.19 MW, not 2.")
-    print("With the rating set on the true circle, the solver reproduces the hand calculation.")
+            model, mwh = "infeasible", ""
+        print(f"{scenario:12s} {model:>11s} {str(hand[scenario]):>11s} {mwh:>12s}")
 
 # ------------------------------------------------------------------ step 2
 header("Step 4. IEEE 13-node feeder: dispatch-only test (fixed plan, g = 1.0)")

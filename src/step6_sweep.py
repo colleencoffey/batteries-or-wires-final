@@ -1,8 +1,10 @@
 """Step 6: the three scenarios (wires only, batteries only, co-optimized) over load growth,
 on the IEEE 13-node feeder and then the IEEE 123.
 
-  13-node: small, so no screen. Every line a bigger conductor can upgrade is a candidate
-           upgrade, and every bus is a candidate battery site.
+  13-node: small, and with no three-phase OpenDSS model here, so no AC screen (a deviation
+           from the proposal's Step 1). Every line is a candidate upgrade (reconductoring, or a
+           parallel circuit for the trunk, which already has the upgrade conductor), and every
+           bus is a candidate battery site.
   123:     the AC screen picks the candidates at each growth level (its table is saved for
            step 9).
 

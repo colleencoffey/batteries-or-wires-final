@@ -1,15 +1,14 @@
 {
   "version": "0.2.0",
   "configurations": [
-    { "name": "1. Read spreadsheets", "type": "debugpy", "request": "launch", "module": "src.ieee123", "cwd": "${workspaceFolder}" },
-    { "name": "2. Build OpenDSS model + check vs Kersting", "type": "debugpy", "request": "launch", "module": "src.build_dss", "cwd": "${workspaceFolder}" },
-    { "name": "3. Reduce to single-phase tree", "type": "debugpy", "request": "launch", "module": "src.reduce", "cwd": "${workspaceFolder}" },
-    { "name": "4. Load shape + rep days", "type": "debugpy", "request": "launch", "module": "src.profiles", "cwd": "${workspaceFolder}" },
-    { "name": "6. Screen one g", "type": "debugpy", "request": "launch", "module": "src.screen", "args": ["${input:g}"], "cwd": "${workspaceFolder}" },
-    { "name": "9. Full sweep", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/run_experiments.py", "cwd": "${workspaceFolder}" },
-    { "name": "9. Sweep + validation (8a-8c)", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/run_experiments.py", "args": ["--validate"], "cwd": "${workspaceFolder}" },
-    { "name": "9. Unscreened check", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/run_experiments.py", "args": ["--unscreened", "--g", "${input:g}"], "cwd": "${workspaceFolder}" },
-    { "name": "Plot results", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/plot_results.py", "cwd": "${workspaceFolder}" }
-  ],
-  "inputs": [ { "id": "g", "type": "promptString", "description": "Growth multiplier g", "default": "1.4" } ]
+    { "name": "1. CAISO data", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/src/step1_caiso_data.py", "cwd": "${workspaceFolder}" },
+    { "name": "2. Load shape + rep days", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/src/step2_profiles.py", "cwd": "${workspaceFolder}" },
+    { "name": "3. Toy example", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/src/step3_toy.py", "cwd": "${workspaceFolder}" },
+    { "name": "4. IEEE 13-node", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/src/step4_feeder13.py", "cwd": "${workspaceFolder}" },
+    { "name": "5. IEEE 123-node", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/src/step5_feeder123.py", "cwd": "${workspaceFolder}" },
+    { "name": "6. Scenario sweep", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/src/step6_sweep.py", "cwd": "${workspaceFolder}" },
+    { "name": "7. Battery-cost sensitivity", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/src/step7_battery_cost.py", "cwd": "${workspaceFolder}" },
+    { "name": "8. AC checks", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/src/step8_ac_checks.py", "cwd": "${workspaceFolder}" },
+    { "name": "9. Summary + figures", "type": "debugpy", "request": "launch", "program": "${workspaceFolder}/src/step9_summary.py", "cwd": "${workspaceFolder}" }
+  ]
 }

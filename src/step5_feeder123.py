@@ -1,18 +1,15 @@
-"""Step 5: the IEEE 123-node feeder, from Kersting's spreadsheets to the tables the MILP reads.
+"""Step 5: the IEEE 123-node feeder
 
-  1. Read the spreadsheets and print a summary (3,490 kW of spot load).
-  2. Write the three-phase OpenDSS model and check it against Kersting's published
+  1. Reads the spreadsheets and print a summary 
+  2. Writes the three-phase OpenDSS model and checks it against IEEE's published
      voltages and regulator taps.
-  3. Build the single-phase tree tables (impedances, ratings, regulators, base loads)
+  3. Builds the single-phase tree tables (impedances, ratings, regulators, base loads)
      in data/processed/lines.csv and buses.csv.
 
-Needs data/raw/feeder123/ (unzipped feeder123.zip) and params.yaml.
-
-Run:  uv run src/step5_feeder123.py
 """
 
 from config import PROC, load_params
-from kersting import network
+from ieee_feeders import network
 from opendss import Feeder, compare_published, regulator_taps
 from tree import build_tables, unbalance_factors
 
@@ -30,7 +27,7 @@ print(f"Capacitors: {caps[['qa', 'qb', 'qc']].sum().sum():.0f} kvar")
 for reg in net["regs"]:
     print(f"{reg['name']}: {reg['at']} -> {reg['own_node']}, ratios {reg['ratios']}")
 
-# ---------------------------------------------------------------- 2. OpenDSS model vs. Kersting
+# ---------------------------------------------------------------- 2. OpenDSS model vs. IEEE
 print()
 compare_published(p)
 

@@ -1,19 +1,9 @@
 """Step 1: download one year of CAISO data from OASIS and write the two input files:
 
-  data/raw/lmp_<year>.csv          columns: hour_of_year, lmp   ($/MWh, day-ahead)
-  data/raw/load_shape_<year>.csv   columns: hour_of_year, load  (MW, PG&E area actual demand)
+  data/raw/lmp_2025.csv          columns: hour_of_year, lmp   ($/MWh, day-ahead)
+  data/raw/load_shape_2025.csv   columns: hour_of_year, load  (MW, PG&E area actual demand)
 
-Both use Pacific Standard Time all year (UTC-8, no daylight saving), so the year
-has exactly 8,760 hours with no gaps or repeats, and the two files line up.
-
-OASIS keeps only about the last 39 months of data, so pick a recent full year.
-
-If both files already exist, this step does nothing (delete them to download again).
-Change YEAR below for another year (it must not be a leap year: the model expects 8,760 hours).
-
-Run:  uv run src/step1_caiso_data.py      (the download takes about 6 minutes)
-
-Raw monthly files are kept in data/raw/oasis/lmp/ and data/raw/oasis/load/.
+Raw monthly files are kept in data/raw/oasis
 """
 
 import io
@@ -33,7 +23,7 @@ BASE = "https://oasis.caiso.com/oasisapi/SingleZip"
 NODE = "DLAP_PGAE-APND"  # PG&E default load aggregation point: the price PG&E-area load pays
 WAIT_S = 6  # OASIS rejects requests sent too quickly
 YEAR = 2025
-START = pd.Timestamp(f"{YEAR}-01-01 08:00", tz="UTC")  # midnight Jan 1, Pacific Standard Time
+START = pd.Timestamp(f"{YEAR}-01-01 08:00", tz="UTC")  
 YEAR_DIR = OASIS_DIR / str(YEAR)
 
 
@@ -50,8 +40,7 @@ WINDOW_DAYS = 15  # OASIS rejects ranges of 31 days or more
 
 
 def windows():
-    """(index, start, end) in UTC: consecutive 15-day pieces of the year,
-    PST midnight to PST midnight."""
+    """(index, start, end) in UTC: consecutive 15-day windows of the year"""
     end_of_year = pd.Timestamp(year=YEAR + 1, month=1, day=1, hour=8, tz="UTC")
     s, k = START, 1
     while s < end_of_year:
@@ -61,8 +50,7 @@ def windows():
 
 
 def fetch(params, out_csv, tries=4):
-    """One OASIS request; saves the CSV inside the returned zip. Retries on
-    throttling or network errors; stops at once if OASIS says there is no data."""
+    """One OASIS request; saves the CSV inside the returned zip."""
     url = BASE + "?" + "&".join(f"{k}={v}" for k, v in params.items())
     for attempt in range(1, tries + 1):
         try:
@@ -177,7 +165,7 @@ def _to_8760(hours, values, name):
     if missing:
         print(f"  {name}: {missing} missing hours filled by interpolation")
         if missing > 48:
-            print(f"  WARNING: that's a lot. Check the monthly files in {YEAR_DIR}.")
+            print(f"  WARNING: Check the monthly files in {YEAR_DIR}.")
     return full.interpolate(limit_direction="both")
 
 
@@ -239,7 +227,7 @@ def convert():
 
 
 # ---------------------------------------------------------------- run
-assert YEAR % 4 != 0, "Pick a non-leap year (e.g. 2025 or 2023): the model expects 8,760 hours."
+assert YEAR % 4 != 0, "Need to pick a non-leap year. The model expects 8,760 hours."
 lmp_file = RAW / f"lmp_{YEAR}.csv"
 load_file = RAW / f"load_shape_{YEAR}.csv"
 if lmp_file.exists() and load_file.exists():

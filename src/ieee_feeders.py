@@ -1,10 +1,9 @@
-"""Library: read Kersting's IEEE test-feeder spreadsheets into clean tables.
+"""Library: read the IEEE test-feeder spreadsheets into clean tables.
 
 The 123-node and 13-node feeders use the same spreadsheet layout, so step4_feeder13.py
-and step5_feeder123.py both use these readers. network() assembles the 123.
+and step5_feeder123.py both use this. network() assembles the 123.
 
-The impedance matrices and published voltages live in the Word documents, which
-Python can't read easily, so they were transcribed into data/reference/*.csv.
+The impedance matrices and published voltages live in the Word documents, which are hard to read with Python, so we transcribed them into data/reference/*.csv.
 """
 
 import numpy as np
@@ -47,8 +46,7 @@ def _node(x):
 
 
 def read_lines(p, phases_by_config=PHASES_BY_CONFIG):
-    """Line segments with a numbered configuration. (The 13-node sheet also lists its
-    transformer and switch here, with a text config; those rows are skipped.)"""
+    """Line segments with a numbered configuration"""
     df = _xls("line data.xls", p).iloc[3:, :4]
     df.columns = ["a", "b", "length_ft", "config"]
     df = df.dropna(subset=["a", "b"])
@@ -72,8 +70,8 @@ def read_switches(p):
 
 
 def read_loads(p):
-    """One row per node: model (e.g. 'Y-PQ'), conn ('Y'/'D'), kW and kvar on
-    phase positions 1-3 (for delta loads these are AB, BC, CA)."""
+    """One row per node: model, kW and kvar on
+    phase positions 1-3."""
     df = _xls("spot loads data.xls", p).iloc[4:, :8]
     df.columns = ["node", "model", "p1", "q1", "p2", "q2", "p3", "q3"]
     df = df[df.node.astype(str).str.strip().str.lower() != "total"].dropna(
@@ -117,14 +115,11 @@ def read_impedances(name="impedances.csv"):
 
 
 def _num(x):
-    """'2.0 volts' -> 2.0, 120 -> 120.0"""
     return float(str(x).split()[0])
 
 
 def read_regulator_settings(p):
-    """Control settings per regulator from 'Regulator Data.xls':
-    {'RG1': dict(band, pt, ct, vreg=[...], R=[...], X=[...])} with one entry per
-    controlled phase in the lists (a single value applies to all phases)."""
+    """Control settings per regulator from 'Regulator Data.xls'"""
     df = _xls("Regulator Data.xls", p)
     out, cur = {}, None
     for _, row in df.iterrows():
@@ -151,7 +146,7 @@ def read_regulator_settings(p):
 
 
 def regulators(p):
-    """Regulator placement in Kersting's feeder. Each regulator sits at `at` on the
+    """Regulator placement in IEEE feeder. Each regulator sits at `at` on the
     segment at -> to. We model it as at -> at_r (the regulator) then at_r -> to (the line),
     except RG1, which replaces the 150-149 switch."""
     taps = p["feeder"]["regulator_taps"]

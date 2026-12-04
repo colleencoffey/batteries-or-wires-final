@@ -1,11 +1,9 @@
-"""Step 8: do the linear model's answers hold in full AC power flow? (IEEE 123)
+"""Step 8: Checks if the linear model's answers hold in full AC power flow
 
 For each growth level, one row with:
   8a  wires-only plan: worst gap between LinDistFlow and OpenDSS line flows (peak day)
   8b  co-opt plan put into the three-phase OpenDSS model: overloads and voltage violations
   8c  co-opt investments fixed, each of the 365 days solved alone: days that are infeasible
-
-Run:  uv run src/step8_ac_checks.py      (several minutes per growth level; 8c solves 365 days)
 """
 
 import pandas as pd

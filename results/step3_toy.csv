@@ -1,9 +1,5 @@
-rating,scenario,feasible,cost,battery_MWh,upgrade,line_offpeak_MW,line_peak_MW
-polygon,do-nothing,False,,,,,
-polygon,wires,True,920.0,0.0,1.0,6.0,12.0
-polygon,battery,True,763.842943919354,2.1921471959676957,0.0,8.192147195967696,9.807852804032304
-polygon,co-opt,True,763.842943919354,2.1921471959676957,0.0,8.192147195967696,9.807852804032304
-exact,do-nothing,False,,,,,
-exact,wires,True,920.0,0.0,1.0,6.0,12.0
-exact,battery,True,760.0,2.0,0.0,8.0,10.0
-exact,co-opt,True,760.0,2.0,0.0,8.0,10.0
+scenario,feasible,z,E_MWh,P_off_MW,P_peak_MW,battery_cost,upgrade_cost,energy_cost,total,v_peak
+do-nothing,False,,,,,,,,,
+wires,True,1.0,0.0,6.0,12.0,0.0,200.0,720.0,920.0,0.9976
+battery,True,0.0,2.0,8.0,10.0,100.0,0.0,660.0,760.0,0.998
+co-opt,True,0.0,2.0,8.0,10.0,100.0,0.0,660.0,760.0,0.998

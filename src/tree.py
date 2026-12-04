@@ -3,9 +3,13 @@
 build_tables() writes, to the folder it is given (data/processed/ for the 123,
 data/processed/feeder13/ for the 13-node):
   lines.csv  one row per edge, keyed by its child bus 'to':
-             from, to, kind (line/switch/reg), dss_name, phases, config, length_mi,
-             r_pu, x_pu, rating_mva, new_rating_mva, unbalance
-  buses.csv  bus, parent, is_head, p_base_mw, q_base_mvar, qcap_mvar
+             from, to, kind (line/switch/reg/xfm), dss_name, phases, config, length_mi,
+             r_pu, x_pu, rating_mva, new_rating_mva, unbalance, upgrade_type
+
+Upgrades: a line whose conductor is smaller than the upgrade conductor
+(costs.upgrade_new_ampacity) is reconductored with it. A line that already has that
+conductor or a larger one gets a second, parallel circuit of it instead, which adds its ampacity 
+buses.csv  bus, parent, is_head, p_base_mw, q_base_mvar, qcap_mvar
 """
 
 import math
@@ -17,17 +21,12 @@ import pandas as pd
 from opendss import Feeder, line_name, switch_name
 from config import require
 
-BIG = 1e3  # MVA rating for switches and regulators (never binding)
+BIG = 1e3  # MVA rating for switches and regulators
 TINY = 1e-6  # p.u. impedance for switches and regulators
 
 
 def equiv_z(Z, phases):
-    """Single-phase-equivalent impedance per mile (ohms) for a line using `phases`.
-
-    Self minus mutual for 2-3 phases, the self impedance for one phase, then
-    scaled by 3/n: a line carrying total power P on n phases has per-phase
-    current P / (n V_LN), so its p.u. voltage drop on a three-phase base is
-    (3/n) x z x P / V_LL^2.
+    """Single-phase-equivalent impedance per mile (ohms) for a line.
     """
     idx = ["ABC".index(ph) for ph in phases]
     Zs = Z[np.ix_(idx, idx)]
@@ -51,9 +50,17 @@ def unbalance_factors(p):
     }
 
 
+def upgrade_for(amps, new_amps):
+    """(ampacity after the upgrade, upgrade type) for a line with ampacity `amps`."""
+    if amps < new_amps:
+        return new_amps, "reconductor"
+    return amps + new_amps, "parallel"
+
+
 def build_tables(p, net, unb, out_dir):
-    """Single-phase tree from a network dict shaped like kersting.network(): lines, closed
-    switches, regulators, optional in-line transformers ('xfmrs': a, b, r_pu, x_pu), loads, caps.
+    """Single-phase tree from a network dict shaped like ieee_feeders.network(): lines, closed
+    switches, regulators, optional in-line transformers ('xfmrs': a, b, r_pu, x_pu, and
+    optionally rating_mva and unbalance), loads, caps.
     unb: phase-imbalance factor per line dss_name. Writes lines.csv and buses.csv to out_dir."""
     head = p["feeder"]["head_bus"]
     v_ll = p["feeder"]["v_ll_kv"]
@@ -79,6 +86,7 @@ def build_tables(p, net, unb, out_dir):
         z = equiv_z(net["Z"][l.config][0], l.phases)
         mi = l.length_ft / 5280
         name = line_name(l.a, l.b)
+        upg_amps, upg_type = upgrade_for(amp[l.config], new_amps)
         G.add_edge(
             l.a,
             l.b,
@@ -90,8 +98,9 @@ def build_tables(p, net, unb, out_dir):
             r_pu=z.real * mi / z_base,
             x_pu=z.imag * mi / z_base,
             rating_mva=n * v_ln * amp[l.config] / 1000,
-            new_rating_mva=n * v_ln * max(new_amps, amp[l.config]) / 1000,
+            new_rating_mva=n * v_ln * upg_amps / 1000,
             unbalance=unb.get(name, 1.0),
+            upgrade_type=upg_type,
         )
     for _, s in net["switches"].iterrows():
         G.add_edge(
@@ -123,9 +132,9 @@ def build_tables(p, net, unb, out_dir):
             new_rating_mva=BIG,
             unbalance=1.0,
         )
-    for x in net.get(
-        "xfmrs", []
-    ):  # thermal limit not modeled, as for regulators and switches
+    for x in net.get("xfmrs", []):
+        # thermal limit only if the network gives a rating; no upgrade option either way
+        rating = x.get("rating_mva", BIG)
         G.add_edge(
             x["a"],
             x["b"],
@@ -136,9 +145,9 @@ def build_tables(p, net, unb, out_dir):
             length_mi=0.0,
             r_pu=x["r_pu"],
             x_pu=x["x_pu"],
-            rating_mva=BIG,
-            new_rating_mva=BIG,
-            unbalance=1.0,
+            rating_mva=rating,
+            new_rating_mva=rating,
+            unbalance=x.get("unbalance", 1.0),
         )
 
     if not nx.is_tree(G):
@@ -151,11 +160,12 @@ def build_tables(p, net, unb, out_dir):
     rows = []
     for child, par in parent.items():
         e = dict(G[par][child])
-        if derate and e["kind"] == "line":
+        if derate and (e["kind"] == "line" or (e["kind"] == "xfm" and e["rating_mva"] < BIG)):
             e["rating_mva"] /= e["unbalance"]
             e["new_rating_mva"] /= e["unbalance"]
         rows.append({"from": par, "to": child, **e})
     lines = pd.DataFrame(rows)
+    lines["upgrade_type"] = lines["upgrade_type"].fillna("") if "upgrade_type" in lines else ""
     lines.to_csv(out_dir / "lines.csv", index=False)
 
     # bus loads at today's base (published / published_load_growth)

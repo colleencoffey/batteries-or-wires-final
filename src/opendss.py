@@ -17,7 +17,7 @@ import pandas as pd
 import opendssdirect as dss
 
 from config import PROC, load_params
-from kersting import network, REF, PH_IDX, PHASES_BY_CONFIG
+from ieee_feeders import network, REF, PH_IDX, PHASES_BY_CONFIG
 
 DSS_DIR = PROC / "dss"
 MODEL_CODE = {"PQ": 1, "Z": 2, "I": 5}
