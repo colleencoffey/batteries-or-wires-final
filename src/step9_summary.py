@@ -1,20 +1,16 @@
-"""Step 9: print one summary of every step's results and save the figures.
-
-Reads the CSVs written by steps 3-8. A step that has not been run yet is skipped.
-
-Run:  uv run src/step9_summary.py
+"""Step 9: prints a summary of every step's results and saves the figures.
 """
 
 import matplotlib.pyplot as plt
 import pandas as pd
 
-from config import PROC, RESULTS
+from config import PROC, RESULTS, load_params
 
 pd.set_option("display.width", 160)
 
 
 def read(name):
-    """A results CSV, or None (with a note) if that step has not been run."""
+    """A results CSV, or None if that step has not been run."""
     file = RESULTS / name
     if not file.exists():
         print(f"  ({name} not found: run that step first)")
@@ -75,7 +71,7 @@ if all_feeders is not None:
         print(f"\nIEEE {feeder}: co-opt plan")
         print(coopt[["g", "batt_MWh", "sites", "upgrades"]].fillna("").round(2).to_string(index=False))
 
-    # The rest of this section is about the 123
+    # 123 node system
     sweep = all_feeders[all_feeders.feeder == "123"]
     coopt = sweep[(sweep.scenario == "co-opt") & sweep.feasible]
 
@@ -107,19 +103,65 @@ if all_feeders is not None:
         else:
             print(f"  g={g:.2f}: every overload fits within one upgrade")
 
-    # Figure 1: cost vs. growth for each scenario
+    # Figure 1 (IEEE 123) and Figure 2 (IEEE 13): cost vs. growth for each scenario.
+    def cost_figure(rows_all, title, path):
+        fig, ax = plt.subplots(figsize=(7, 4.5))
+        style = {
+            "wires":   dict(color="tab:blue",   lw=5, alpha=0.5, marker="o", ms=9),
+            "battery": dict(color="tab:orange", lw=2, marker="o"),
+            "co-opt":  dict(color="tab:green",  lw=2, ls="--", marker="o", ms=5),
+        }
+        top = rows_all.loc[rows_all.feasible, "cost_above_energy"].max() / 1000
+        offset = {"wires": 0.03 * top, "battery": 0.0, "co-opt": -0.03 * top}
+        for scenario in ["wires", "battery", "co-opt"]:
+            rows = rows_all[rows_all.scenario == scenario]
+            ok = rows[rows.feasible]
+            ax.plot(ok.g, ok.cost_above_energy / 1000, label=scenario, **style[scenario])
+            bad = rows[~rows.feasible]
+            ax.scatter(bad.g, [offset[scenario]] * len(bad), marker="x",
+                       color=style[scenario]["color"], zorder=3)
+        ax.set_xlabel("Load growth multiplier g")
+        ax.set_ylabel("Added annual cost (k$/yr)")
+        ax.set_title(title)
+        ax.legend()
+        fig.tight_layout()
+        fig.savefig(path, dpi=200)
+
+    cost_figure(sweep, "IEEE 123: batteries vs. wires as load grows (x = infeasible)",
+                RESULTS / "fig1_cost_vs_g.png")
+    cost_figure(all_feeders[all_feeders.feeder == "13"],
+                "IEEE 13: batteries vs. wires as load grows (x = infeasible)",
+                RESULTS / "fig2_cost_vs_g_13node.png")
+
+    # Figure 3: peak loading of the trunk segments vs. growth (AC screen, no upgrades or batteries)
+    trunk = ["1", "7", "8", "13"]                     # 149-1, 1-7, 7-8, 8-13
+    loading = {j: [] for j in trunk}
+    gs = []
+    for g in sorted(sweep.g.unique()):
+        screen_file = RESULTS / f"screen_g{g:.2f}.csv"
+        if not screen_file.exists():
+            continue
+        screen = pd.read_csv(screen_file, dtype={"line_to": str}).set_index("line_to")
+        gs.append(g)
+        for j in trunk:
+            loading[j].append(screen.loc[j, "peak_loading"])
+    one_upgrade = lines.loc["1", "new_rating_mva"] / lines.loc["1", "rating_mva"]
+    margin = load_params()["screen"]["margin"]
     fig, ax = plt.subplots(figsize=(7, 4.5))
-    for scenario in ["wires", "battery", "co-opt"]:
-        ok = sweep[(sweep.scenario == scenario) & sweep.feasible]
-        ax.plot(ok.g, ok.cost_above_energy / 1000, marker="o", label=scenario)
-    infeasible = sweep[~sweep.feasible]
-    ax.scatter(infeasible.g, [0] * len(infeasible), marker="x", color="k")
+    for j, mk in zip(trunk, ["o", "s", "^", "D"]):
+        ax.plot(gs, loading[j], marker=mk, label=f"line {lines.loc[j, 'from']}-{j}")
+    ax.axhline(one_upgrade, color="k", ls="--", lw=1)
+    ax.text(gs[-1], one_upgrade + 0.02, f"after one upgrade (x{one_upgrade:.2f})", ha="right", va="bottom")
+    ax.axhline(1.0, color="grey", ls=":", lw=1)
+    ax.text(gs[-1], 1.02, "existing rating", ha="right", va="bottom", color="grey")
+    ax.axhline(margin, color="grey", ls="-", lw=0.6, alpha=0.6)
+    ax.text(gs[-1], margin - 0.02, f"screen threshold ({margin:.2f})", ha="right", va="top", color="grey")
     ax.set_xlabel("Load growth multiplier g")
-    ax.set_ylabel("Annual cost above energy bill (k$/yr)")
-    ax.set_title("Batteries vs. wires as load grows (x = infeasible)")
-    ax.legend()
+    ax.set_ylabel("Peak loading / existing rating (AC power flow)")
+    ax.set_title("IEEE 123 Node Feeder")
+    ax.legend(loc="upper left")
     fig.tight_layout()
-    fig.savefig(RESULTS / "fig1_cost_vs_g.png", dpi=200)
+    fig.savefig(RESULTS / "fig3_trunk_loading_vs_g.png", dpi=200)
 
     # Figure 4: what the co-optimized plan builds
     fig, ax1 = plt.subplots(figsize=(7, 4.5))
@@ -132,7 +174,9 @@ if all_feeders is not None:
     ax1.set_title("Co-optimized plan: storage vs. wires")
     fig.tight_layout()
     fig.savefig(RESULTS / "fig4_plan_vs_g.png", dpi=200)
-    print(f"\nSaved {RESULTS / 'fig1_cost_vs_g.png'} and {RESULTS / 'fig4_plan_vs_g.png'}")
+    print(f"\nSaved {RESULTS / 'fig1_cost_vs_g.png'}, {RESULTS / 'fig2_cost_vs_g_13node.png'}, "
+          f"{RESULTS / 'fig3_trunk_loading_vs_g.png'} "
+          f"and {RESULTS / 'fig4_plan_vs_g.png'}")
 
 # ------------------------------------------------------------------ step 4
 header("Step 7. Battery-cost sensitivity (IEEE 123, co-opt)")
