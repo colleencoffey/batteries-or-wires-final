@@ -2,9 +2,14 @@
 
 Both feeders are built directly from IEEE spreadsheets (`feeder13.zip`, `feeder123.zip`).
 
+## Requirements
+
+- Python 3.13 or later
+- A full Gurobi license
+
 ## Setup (once)
 
-With [uv]:
+With [uv](https://docs.astral.sh/uv/):
 
 ```bash
 uv sync
@@ -26,6 +31,8 @@ Then use `python` in place of `uv run` in the commands below.
 Everything is in `src/`. Run the steps in order. Each one saves its output to `data/processed/` or `results/`.
 
 ## Steps, Commands, and Functions:
+| Step | Command | What it does |
+| ---- | ------- | ------------ |
 | 1    | `uv run src/step1_caiso_data.py`   | Downloads CAISO 2025 prices and PG&E-area load (skips if already downloaded)        
 | 2    | `uv run src/step2_profiles.py`     | Load shape, LMPs, representative days                                                
 | 3    | `uv run src/step3_toy.py`          | The proposal's toy example, solved with the model code and checked against the hand calc 
@@ -38,6 +45,11 @@ Everything is in `src/`. Run the steps in order. Each one saves its output to `d
 | 9    | `uv run src/step9_summary.py`      | Prints a summary of every step and saves the figures                                  
 
 Inputs and settings are in `params.yaml`.
+
+## Notes on reproducing the results
+
+- **Run times** (recent laptop): steps 1–5 and 9 take under a minute each; step 6 about 45–60 min; step 7 10–30 min (or use step 7b if needed); step 8 30–60 min.
+- **Step 8 at g = 1.8.** Several battery buses give the same cost, so Gurobi may choose a different one on another computer. Costs, battery sizes and upgrades do not change, but the AC results at g = 1.8 depend on the battery's bus.
 
 ## Files in `src/`
 
