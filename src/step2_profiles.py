@@ -2,11 +2,6 @@
 
 Every node follows the same normalized shape alpha_t (peak = 1). The load
 at node j in hour t is g x p_base_j x alpha_t.
-
-Needs the two CSVs from step 1. Outputs in data/processed/: alpha.npy, lmp.npy
-(8760 hours each) and repdays.csv.
-
-Run:  uv run src/step2_profiles.py
 """
 
 import numpy as np

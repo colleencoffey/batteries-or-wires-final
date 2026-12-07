@@ -27,7 +27,7 @@ print(f"Capacitors: {caps[['qa', 'qb', 'qc']].sum().sum():.0f} kvar")
 for reg in net["regs"]:
     print(f"{reg['name']}: {reg['at']} -> {reg['own_node']}, ratios {reg['ratios']}")
 
-# ---------------------------------------------------------------- 2. OpenDSS model vs. IEEE
+# ---------------------------------------------------------------- 2. OpenDSS model vs. IEEE solutions
 print()
 compare_published(p)
 

@@ -1,10 +1,8 @@
 """Step 7: battery-cost sensitivity on the IEEE 123.
 
 Scales the annualized battery energy cost cE (capex + fixed O&M) and re-solves the
-co-optimized model. The site fixed cost F is not scaled. The question: how cheap must
-batteries get before co-opt picks them over wires?
-
-Run:  uv run src/step7_battery_cost.py      (12 co-opt solves, a few minutes)
+co-optimized model. The site fixed cost F is not scaled. Determines how cheap must
+batteries get before co-opt picks them over wires.
 """
 
 import pandas as pd

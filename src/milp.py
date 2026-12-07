@@ -1,9 +1,8 @@
 """Library: battery siting/sizing + line upgrade MILP over LinDistFlow.
 
-The feeder is radial, so every non-head bus j has exactly one incoming line.
+The feeder is radial, so each bus j has one incoming line.
 Lines are indexed by their child bus: P[j], Q[j], r[j], S[j], z[j] all mean
-"the line into bus j". Constraint numbers match the proposal. The one change
-is constraint (3) on regulator edges (see below).
+the line into bus j.
 """
 
 import math
@@ -143,5 +142,5 @@ def extract(V) -> dict:
 
 
 def simultaneous_charge_discharge(V, tol=1e-6):
-    """Hours where a battery both charges and discharges (should be none)."""
+    """To find if there are any hours where a battery both charges and discharges."""
     return [k for k in V["pc"] if V["pc"][k].X > tol and V["pd"][k].X > tol]

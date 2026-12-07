@@ -1,9 +1,8 @@
-"""Library: AC screening in OpenDSS (the proposal's Step 1), used by steps 6-8.
+"""Library: AC screening in OpenDSS (proposal Step 1)
 
-For growth level g, solve every hour of every representative day and find
-  O(g): lines whose highest phase current exceeds margin x ampacity  -> U(g)
-  B(g): every bus at or below an overloaded line, plus the subtree of any
-        bus whose lowest phase voltage drops below 0.95 p.u.
+For each growth level g, solve every hour of every representative day and find
+  O(g): lines whose highest phase current exceeds 0.95 x ampacity  -> U(g)
+  B(g): every bus at or below an overloaded line
 """
 import networkx as nx
 import numpy as np
@@ -15,7 +14,7 @@ from data import load_tables
 
 
 def ampacities(p, lines, upgraded=()):
-    """Ampacity (A) of each line edge, keyed by child bus. An upgraded edge gets the upgrade
+    """Ampacity (A) of each line edge. An upgraded edge gets the upgrade
     conductor, or the old conductor plus a parallel one (see tree.upgrade_for)."""
     from tree import upgrade_for
 
@@ -65,7 +64,7 @@ class Screener:
         O = [j for j, v in peak.items() if v > margin]
         low_v = [b for b, v in vmin.items() if v < 0.95 and b in self.T and b != self.head]
         B = set()
-        for j in O + low_v:
+        for j in O:
             B |= {j} | nx.descendants(self.T, j)
         B.discard(self.head)
         table = pd.DataFrame({"line_to": list(peak), "peak_loading": list(peak.values()),

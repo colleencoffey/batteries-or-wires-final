@@ -39,8 +39,7 @@ def equiv_z(Z, phases):
 
 
 def unbalance_factors(p):
-    """Max phase current / mean phase current for each line at the published loads.
-    Every load follows the same shape over time, so this ratio is the same every hour."""
+    """Max phase current / mean phase current for each line at the published loads."""
     f = Feeder(p, constant_power=True)
     f.set_loads(1.0)
     f.solve()

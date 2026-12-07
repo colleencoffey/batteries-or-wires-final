@@ -21,7 +21,7 @@ def path(rel):
 
 
 def require(d, *keys):
-    """Fetch a nested param and fail loudly if it is still a TODO."""
+    """Fetch a nested param"""
     v = d
     for k in keys:
         v = v[k]

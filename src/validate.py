@@ -1,6 +1,6 @@
-"""Step 8: validation.
+"""Library: AC checks of an optimized plan (used by step 8)
 
-compare_flows()     8a  LinDistFlow vs OpenDSS (and Kersting) at the same loads
+compare_flows()     8a  LinDistFlow vs OpenDSS (and IEEE) at the same loads
 check_plan_in_ac()  8b  put a plan's batteries and upgrades into OpenDSS, check limits
 check_all_days()    8c  fix the investments, solve operations for all 365 days
 """
@@ -69,8 +69,7 @@ def _add_battery_load(bus):
 
 
 def check_plan_in_ac(sc, D, V, g):
-    """Returns a table of overloads and voltage violations on the three-phase model.
-    Rebuild the Screener afterwards: this adds battery loads to the OpenDSS circuit."""
+    """Returns a table of overloads and voltage violations on the three-phase model."""
     upgraded = [j for j in V["z"] if V["z"][j].X > 0.5]
     batt = {n: _add_battery_load(n) for n in V["E"] if V["E"][n].X > 1e-6}
     viol = []

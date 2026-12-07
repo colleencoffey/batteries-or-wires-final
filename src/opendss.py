@@ -1,12 +1,7 @@
 """Library: the three-phase OpenDSS model of the IEEE 123 feeder.
 
 write_model() writes it from the spreadsheets, Feeder solves it, and compare_published()
-checks it against Kersting's published voltages (run in step5_feeder123.py).
-
-Regulators are transformers whose starting taps come from params.yaml (Kersting's
-published taps). For screening and validation they also get RegControls with the
-settings in 'Regulator Data.xls', so taps follow the load as they would in the
-field. The comparison with Kersting's results uses fixed taps.
+checks it against IEEE's published voltages (step5_feeder123.py).
 
 The model files are written to data/processed/dss/.
 """
@@ -131,9 +126,9 @@ def write_model(p=None, regcontrol=True):
     return DSS_DIR / "Master.dss"
 
 
-# ----------------------------------------------------------------------------
+
 # Using the model
-# ----------------------------------------------------------------------------
+
 class Feeder:
     """The compiled OpenDSS model plus helpers to scale loads."""
 
@@ -187,7 +182,7 @@ class Feeder:
 
 
 def compare_published(p=None):
-    """Solve at Kersting's published loads (with his ZIP load models) and compare voltages."""
+    """Solve at IEEE's published loads and compare voltages."""
     f = Feeder(p, constant_power=False, regcontrol=False)
     f.set_loads(1.0)
     f.solve()

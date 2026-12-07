@@ -166,8 +166,6 @@ def regulators(p):
 
 
 def network(p=None):
-    """Everything in one dict, with regulators spliced in and the unused parts dropped:
-    open switches, and the 61-610 switch + XFM-1 (no load beyond them)."""
     p = p or load_params()
     lines = read_lines(p)
     sw = read_switches(p)

@@ -1,16 +1,5 @@
-"""Step 6: the three scenarios (wires only, batteries only, co-optimized) over load growth,
-on the IEEE 13-node feeder and then the IEEE 123.
-
-  13-node: small, and with no three-phase OpenDSS model here, so no AC screen (a deviation
-           from the proposal's Step 1). Every line is a candidate upgrade (reconductoring, or a
-           parallel circuit for the trunk, which already has the upgrade conductor), and every
-           bus is a candidate battery site.
-  123:     the AC screen picks the candidates at each growth level (its table is saved for
-           step 9).
-
-Needs steps 4 and 5 to have built the feeder tables.
-
-Run:  uv run src/step6_sweep.py      (about 15 minutes; battery-only on the 123 is the slow one)
+"""Step 6: runs the three scenarios (wires only, batteries only, co-optimized) over load growth,
+on the IEEE 13-node feeder and 123 bus feeder. 13-node has no AC screening step because it is relatively small.
 """
 
 import json
@@ -33,7 +22,7 @@ p = load_params()
 
 
 def solve_scenarios(feeder, g, D):
-    """Solve the three scenarios on one feeder at one growth level; return one row each."""
+    """Solve the three scenarios on one feeder at one growth level. Return one row each."""
     base_energy = energy_baseline(D)
     rows = []
     plans = {}

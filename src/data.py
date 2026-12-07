@@ -38,8 +38,7 @@ def load_tables(proc=PROC):
 
 def make_data(g, U, B, days=None, weights=None, params=None, proc=PROC):
     """MILP inputs at growth level g. U: child buses of candidate upgrade lines.
-    B: candidate battery buses. proc: folder with the feeder's lines.csv/buses.csv
-    (load shape, prices and representative days always come from PROC)."""
+    B: candidate battery buses. proc: folder with the feeder's lines.csv/buses.csv."""
     p = params or load_params()
     m = p["model"]
     lines, buses, head = load_tables(proc)

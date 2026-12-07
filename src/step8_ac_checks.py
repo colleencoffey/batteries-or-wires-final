@@ -19,7 +19,7 @@ GROWTH = [1.2, 1.4, 1.6, 1.8]
 p = load_params()
 rows = []
 for g in GROWTH:
-    sc = Screener(p)  # fresh circuit (8b adds battery loads to it)
+    sc = Screener(p) 
     O, B, _, _ = sc.run(g)
     D = make_data(g, U=O, B=B, params=p)
     row: dict = dict(g=g)
